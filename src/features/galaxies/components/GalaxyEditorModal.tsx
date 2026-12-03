@@ -191,7 +191,7 @@ export function GalaxyEditorModal({
           {editing && onListRevisions ? (
             <Button
               variant={showRevisions ? 'secondary' : 'ghost'}
-              className="w-full sm:w-auto"
+              className="ui-modal-secondary-action"
               isPending={revisionsBusy}
               isDisabled={saving}
               onPress={() => void toggleRevisions()}
@@ -205,7 +205,7 @@ export function GalaxyEditorModal({
           {editing && onListFeedback ? (
             <Button
               variant={showHints ? 'secondary' : 'ghost'}
-              className="w-full sm:w-auto"
+              className="ui-modal-secondary-action"
               isPending={hintsBusy}
               isDisabled={saving}
               onPress={() => void toggleHints()}
@@ -219,7 +219,9 @@ export function GalaxyEditorModal({
           <Button
             variant="ghost"
             className={
-              editing && onListRevisions ? '' : 'hidden sm:inline-flex'
+              editing && onListRevisions
+                ? 'ui-modal-secondary-action'
+                : 'hidden sm:inline-flex'
             }
             isDisabled={saving}
             onPress={() => onOpenChange(false)}

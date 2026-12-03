@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { loadStartupData, StartupTimeoutError } from '../../src/lib/startup.ts';
+import {
+  claimStartupReload,
+  loadStartupData,
+  retryStartupData,
+  StartupTimeoutError,
+} from '../../src/lib/startup.ts';
 const read = (path: string) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const deferred = <T>() => {
@@ -113,7 +118,7 @@ test('boot accepts only its latest attempt, invalidates on unmount and uses exis
   );
   assert.match(
     boot,
-    /await loadStartupData\(\s*listGenerationJobs,\s*loadSnapshot,?\s*\)/,
+    /await retryStartupData\(\s*\(\) => loadStartupData\(listGenerationJobs, loadSnapshot\)/,
   );
   assert.match(boot, /if \(request !== bootRequestRef.current\) return;/);
   assert.ok(
@@ -176,4 +181,69 @@ test('advanced provider fields reuse project selectors, switches and surfaces wi
   );
   assert.match(details, /<GenerationSettings/);
   assert.match(details, /<ProviderAdvancedSettings/);
+});
+
+test('startup retries a failed read once and stops retrying obsolete requests', async () => {
+  let attempts = 0;
+  assert.equal(
+    await retryStartupData(
+      async () => {
+        if (++attempts === 1) throw new StartupTimeoutError();
+        return 'ready';
+      },
+      () => true,
+    ),
+    'ready',
+  );
+  assert.equal(attempts, 2);
+  await assert.rejects(
+    retryStartupData(
+      async () => {
+        attempts++;
+        throw new StartupTimeoutError();
+      },
+      () => false,
+    ),
+    StartupTimeoutError,
+  );
+  assert.equal(attempts, 3);
+});
+
+test('automatic WebView reload is limited to one per session', () => {
+  const data = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
+  };
+  assert.equal(claimStartupReload(storage), true);
+  assert.equal(claimStartupReload(storage), false);
+  assert.equal(
+    claimStartupReload({
+      ...storage,
+      getItem: () => {
+        throw new Error('blocked');
+      },
+    }),
+    false,
+  );
+});
+
+test('boot skips StrictMode duplicate and native snapshot uses independent reader', () => {
+  const controller = read('src/app/useAppController.ts');
+  assert.match(
+    controller,
+    /queueMicrotask\(\(\) => \{\s*if \(!disposed\) void boot\(\)/,
+  );
+  assert.match(controller, /addEventListener\('focus', resume\)/);
+  assert.match(controller, /claimStartupReload\(window.sessionStorage\)/);
+  const rust = read('src-tauri/src/lib.rs');
+  const snapshot = rust.slice(
+    rust.indexOf('async fn get_app_snapshot'),
+    rust.indexOf('async fn refresh_provider_secret_presence'),
+  );
+  assert.match(snapshot, /SQLITE_OPEN_READ_ONLY/);
+  assert.match(snapshot, /unchecked_transaction\(\)/);
+  assert.doesNotMatch(snapshot, /state\.database\.lock\(/);
 });

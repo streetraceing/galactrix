@@ -3047,8 +3047,12 @@ function MessageListComponent({
                     effectiveMessageGeneration?.mode === 'regenerate';
                   const isPendingAssistant =
                     message.role === 'assistant' && message.pending === true;
+                  const isStreaming = message.streaming === true;
                   const showsTypingBubble =
-                    isRegenerating || isPendingAssistant;
+                    (isRegenerating || isPendingAssistant) &&
+                    !(isStreaming && message.content.trim().length > 0);
+                  const hasLiveGeneration =
+                    isGenerating || isPendingAssistant || isStreaming;
                   const isLastVisualMessage =
                     visibleStart + visibleIndex === messages.length - 1 &&
                     !showStandaloneTypingBubble;
@@ -3083,7 +3087,7 @@ function MessageListComponent({
                           onRevisionsRequest={revisions}
                           onTranslateRequest={translate}
                           onError={reportError}
-                          readOnly={readOnly}
+                          readOnly={readOnly || hasLiveGeneration}
                           onRegenerateWith={regenerateWith}
                         >
                           <article
@@ -3188,12 +3192,12 @@ function MessageListComponent({
                                       direction={
                                         variantDirections[message.id] ?? 'next'
                                       }
-                                      enabled={!isMobile}
+                                      enabled={!isMobile && !hasLiveGeneration}
                                     />
                                   </>
                                 )}
                               </Surface>
-                              {!readOnly && !isPendingAssistant && !isMobile ? (
+                              {!readOnly && !hasLiveGeneration && !isMobile ? (
                                 <DesktopMessageActions
                                   message={message}
                                   onBranch={onBranch}
@@ -3212,7 +3216,7 @@ function MessageListComponent({
                                   onTranslateRequest={translate}
                                   onError={reportError}
                                 />
-                              ) : !readOnly && !isPendingAssistant ? (
+                              ) : !readOnly && !hasLiveGeneration ? (
                                 <VariantNavigator
                                   message={message}
                                   compact
@@ -3260,7 +3264,7 @@ function MessageListComponent({
                         </div>
                       ) : null}
                       <div className="message-presence-inner">
-                        {isMobile && !readOnly ? (
+                        {isMobile && !readOnly && !hasLiveGeneration ? (
                           <SwipeableMessage
                             message={message}
                             onSelectVariant={selectVariant}

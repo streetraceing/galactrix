@@ -57,7 +57,13 @@ import {
   updateSettings,
   upsertGalaxyItem,
 } from '../lib/backend';
-import { loadStartupData, StartupTimeoutError } from '../lib/startup';
+import {
+  claimStartupReload,
+  loadStartupData,
+  retryStartupData,
+  StartupTimeoutError,
+} from '../lib/startup';
+import { isMobilePlatform } from '../lib/platform';
 import type {
   AppSettings,
   ChatConfigInput,
@@ -97,6 +103,7 @@ import { createRuntimeId } from '../lib/id';
 import {
   findMessageChatId,
   reconcileChatMessages,
+  preserveGeneratingChats,
   selectMessageVariantInSnapshot,
   sortChats,
 } from '../features/chats/chatState';
@@ -199,7 +206,17 @@ export function useAppController() {
 
   const refresh = useCallback(async () => {
     const data = await loadSnapshot();
-    setSnapshot(data);
+    setSnapshot((current) =>
+      preserveGeneratingChats(
+        current,
+        data,
+        new Set(
+          generationJobsRef.current
+            .filter((job) => localGenerationIdsRef.current.has(job.id))
+            .map((job) => job.chatId),
+        ),
+      ),
+    );
     setActiveChatId((current) =>
       data.chats.some((chat) => chat.id === current)
         ? current
@@ -259,17 +276,25 @@ export function useAppController() {
           (message) => message.id === messageId,
         );
         const streamedAt = Math.floor(Date.now() / 1_000);
+        let lastMessageId: string | undefined;
+        for (let index = current.messages.length - 1; index >= 0; index -= 1) {
+          if (current.messages[index].chatId === chatId) {
+            lastMessageId = current.messages[index].id;
+            break;
+          }
+        }
+        const updatesPreview = !exists || lastMessageId === messageId;
         return {
           ...current,
           chats: current.chats.map((chat) =>
-            chat.id === chatId
+            chat.id === chatId && updatesPreview
               ? { ...chat, preview: text, updatedAt: streamedAt }
               : chat,
           ),
           messages: exists
             ? current.messages.map((message) =>
                 message.id === messageId
-                  ? { ...message, content: text }
+                  ? { ...message, content: text, streaming: true }
                   : message,
               )
             : [
@@ -284,6 +309,7 @@ export function useAppController() {
                   activeVariantIndex: 0,
                   variants: [],
                   pending: true,
+                  streaming: true,
                 },
               ],
         };
@@ -399,9 +425,9 @@ export function useAppController() {
     setLoading(true);
     setFatalError('');
     try {
-      const { jobs, snapshot: data } = await loadStartupData(
-        listGenerationJobs,
-        loadSnapshot,
+      const { jobs, snapshot: data } = await retryStartupData(
+        () => loadStartupData(listGenerationJobs, loadSnapshot),
+        () => request === bootRequestRef.current,
       );
       if (request !== bootRequestRef.current) return;
       setSnapshot(data);
@@ -413,6 +439,11 @@ export function useAppController() {
       if (data.chats.length === 0) setIsChatOpen(false);
       updateGenerationJobs(() => jobs);
       bootStateRef.current.phase = 'ready';
+      try {
+        window.sessionStorage.removeItem('galactrix-startup-reload');
+      } catch {
+        // Storage is optional; the application is already ready.
+      }
       // Deferred and read-only: slow legacy keyring migration cannot gate the first frame.
       window.setTimeout(() => {
         if (request !== bootRequestRef.current) return;
@@ -443,6 +474,19 @@ export function useAppController() {
     } catch (error) {
       if (request !== bootRequestRef.current) return;
       bootStateRef.current.phase = 'error';
+      if (
+        error instanceof StartupTimeoutError &&
+        isMobilePlatform() &&
+        document.visibilityState !== 'hidden'
+      ) {
+        try {
+          if (claimStartupReload(window.sessionStorage)) {
+            window.location.reload();
+          }
+        } catch {
+          // Keep the manual retry UI if the WebView cannot reload.
+        }
+      }
       setFatalError(
         error instanceof StartupTimeoutError
           ? i18next.t('errors.startupTimeout')
@@ -459,19 +503,26 @@ export function useAppController() {
   }, [activeTab, loading, refreshUsage]);
 
   useEffect(() => {
-    void boot();
+    // StrictMode runs setup/cleanup twice; only the surviving effect may boot.
+    let disposed = false;
+    queueMicrotask(() => {
+      if (!disposed) void boot();
+    });
     const resume = () => {
-      if (document.visibilityState === 'hidden') return;
+      if (disposed || document.visibilityState === 'hidden') return;
       const state = bootStateRef.current;
-      if (state.phase !== 'ready' && Date.now() - state.startedAt >= 15_000)
+      if (state.phase !== 'ready' && Date.now() - state.startedAt >= 30_000)
         void boot();
     };
     document.addEventListener('visibilitychange', resume);
     window.addEventListener('pageshow', resume);
+    window.addEventListener('focus', resume);
     return () => {
+      disposed = true;
       bootRequestRef.current += 1;
       document.removeEventListener('visibilitychange', resume);
       window.removeEventListener('pageshow', resume);
+      window.removeEventListener('focus', resume);
     };
   }, [boot]);
 
@@ -752,6 +803,7 @@ export function useAppController() {
           },
         ],
       }));
+      let acceptingDeltas = true;
       try {
         let streamed = '';
         await sendChatMessage(
@@ -762,16 +814,19 @@ export function useAppController() {
           assistantMessageId,
           getResponseLocale(snapshot.settings.responseLanguage),
           (delta) => {
-            if (delta.messageId !== assistantMessageId) return;
+            if (!acceptingDeltas || delta.messageId !== assistantMessageId)
+              return;
             streamed += delta.delta;
             applyStreamedText(chatId, assistantMessageId, streamed);
           },
           Boolean(retry),
         );
+        acceptingDeltas = false;
         await refreshChat(chatId);
         await refreshUsage().catch(() => undefined);
         haptic();
       } catch (error) {
+        acceptingDeltas = false;
         const recovered = await refreshChat(chatId).catch(() => undefined);
         if (!recovered) {
           setSnapshot((current) => ({
@@ -1026,12 +1081,17 @@ export function useAppController() {
         startedAt: Math.floor(Date.now() / 1_000),
       });
       const streamedByMessage = new Map<string, string>();
+      const originalMessage = snapshot.messages.find(
+        (item) => item.id === messageId,
+      );
+      let acceptingDeltas = true;
       try {
         await command(
           messageId,
           generationId,
           getResponseLocale(snapshot.settings.responseLanguage),
           (delta) => {
+            if (!acceptingDeltas) return;
             const text =
               (streamedByMessage.get(delta.messageId) ?? '') + delta.delta;
             streamedByMessage.set(delta.messageId, text);
@@ -1039,11 +1099,24 @@ export function useAppController() {
           },
           customInstruction,
         );
+        acceptingDeltas = false;
         if (chatId) await refreshChat(chatId);
         await refreshUsage().catch(() => undefined);
         haptic();
       } catch (error) {
-        if (chatId) await refreshChat(chatId).catch(() => undefined);
+        acceptingDeltas = false;
+        const recovered = await refreshChat(chatId).catch(() => undefined);
+        if (!recovered) {
+          setSnapshot((current) => ({
+            ...current,
+            messages: current.messages.flatMap((message) => {
+              if (!streamedByMessage.has(message.id)) return [message];
+              return originalMessage?.id === message.id
+                ? [originalMessage]
+                : [];
+            }),
+          }));
+        }
         if (
           !isBackendCommandError(error, 'backend.provider.requestCancelled') &&
           !generationJobsRef.current.some(

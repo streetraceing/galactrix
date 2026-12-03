@@ -164,6 +164,8 @@ export type Message = {
   activeVariantIndex: number;
   variants: MessageVariant[];
   pending?: boolean;
+  /** Transient text received over IPC; never persisted. */
+  streaming?: boolean;
 };
 
 export type GenerationJob = {

@@ -644,7 +644,7 @@ function ChatComposerComponent({
         isConfirmDisabled={!draft.trim() || !provider || sending}
         bodyClassName="ui-modal-text-editor-body"
         footer={
-          <div className="flex w-full items-center justify-end gap-2">
+          <>
             <Button variant="tertiary" onPress={() => setFullscreenOpen(false)}>
               {t('chatComposer.closeFullscreen')}
             </Button>
@@ -656,7 +656,7 @@ function ChatComposerComponent({
               <Icon name="send" className="size-4" />
               {t('chatComposer.send')}
             </Button>
-          </div>
+          </>
         }
       >
         <div className="ui-modal-text-editor min-h-0 min-w-0 flex-1 gap-3">

@@ -2112,6 +2112,45 @@ textarea {
 .ui-modal-mobile-body {
   overflow-anchor: none;
 }
+/* Let actions wrap as whole controls, never as individual letters. */
+.ui-modal-mobile-footer {
+  align-content: start;
+  justify-content: flex-end;
+  min-inline-size: 0;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
 .ui-modal-mobile-footer > button {
+  flex: 0 0 auto;
+  inline-size: max-content;
+  min-inline-size: min(100%, 5rem);
   max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: normal;
+  text-align: center;
+}
+.ui-modal-mobile-footer button svg {
+  flex-shrink: 0;
+}
+@media (max-width: 639px) {
+  .ui-modal-mobile-footer > button {
+    flex: 1 1 100%;
+    inline-size: 100%;
+  }
+  .ui-modal-mobile-footer > button.ui-modal-secondary-action {
+    flex: 1 1 max(8rem, calc(50% - 0.25rem));
+    inline-size: auto;
+  }
+}
+/* Context menus can contain long localized labels and user-defined names. */
+.app-context-menu {
+  max-inline-size: min(
+    22rem,
+    calc(100dvw - 1rem),
+    var(--available-width, 100dvw)
+  );
+  min-inline-size: min(10rem, var(--available-width, 100dvw));
+  overflow-wrap: break-word;
+  word-break: normal;
 }

@@ -157,7 +157,7 @@ export function ChatSetupModal({
         'chatSetupModal.youCanChangeTheProviderRoleplayContextAndResponseStyle',
       )}
       footer={
-        <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        <>
           <Button
             variant="ghost"
             isDisabled={saving}
@@ -173,7 +173,7 @@ export function ChatSetupModal({
           >
             {chat ? t('chatDialogs.save') : t('chatSetupModal.createChat')}
           </Button>
-        </div>
+        </>
       }
     >
       <div ref={swipeRef} className="tab-swipe-host min-w-0 touch-pan-y">

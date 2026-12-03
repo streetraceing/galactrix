@@ -231,7 +231,7 @@ export function UiModal({
                 {children}
               </Modal.Body>
               {footer ? (
-                <Modal.Footer className="ui-modal-mobile-footer min-h-0 max-h-[40%] shrink-0 flex-row flex-wrap overflow-y-auto gap-2 [&>button]:h-auto [&>button]:min-w-0 [&>button]:flex-1 [&>button]:whitespace-normal [&>button]:wrap-anywhere [&>button]:py-2 sm:flex-row sm:[&>button]:w-auto border-t border-separator px-4 py-4 [&>button]:min-h-11 sm:[&>button]:flex-none sm:px-6">
+                <Modal.Footer className="ui-modal-mobile-footer min-h-0 max-h-[40%] shrink-0 flex-row flex-wrap overflow-y-auto gap-2 [&>button]:h-auto [&>button]:whitespace-normal [&>button]:py-2 sm:flex-row border-t border-separator px-4 py-4 [&>button]:min-h-11 sm:px-6">
                   {footer}
                 </Modal.Footer>
               ) : null}

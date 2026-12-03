@@ -122,3 +122,28 @@ test('search and chat preference controls support large text on narrow phones', 
     /flex-wrap items-center/,
   );
 });
+
+test('shared modal actions wrap as controls, not letters, including Galaxy editor', () => {
+  const modal = read('src/components/ui/UiModal.tsx');
+  const footer = modal.match(/ui-modal-mobile-footer[^"\n]*/)?.[0] ?? '';
+  assert.doesNotMatch(footer, /\[&>button\]:flex-1|\[&>button\]:wrap-anywhere/);
+  const css = read('src/App.css');
+  assert.match(
+    css,
+    /\.ui-modal-mobile-footer > button \{[^}]*flex: 0 0 auto;[^}]*word-break: normal;/,
+  );
+  assert.match(css, /\.ui-modal-mobile-footer > button \{[^}]*flex: 1 1 100%;/);
+  assert.match(
+    css,
+    /\.ui-modal-mobile-footer > button\.ui-modal-secondary-action \{[^}]*flex: 1 1 max\(8rem,/,
+  );
+  assert.match(
+    css,
+    /\.ui-modal-mobile-footer button svg \{[^}]*flex-shrink: 0/,
+  );
+  const galaxy = read('src/features/galaxies/components/GalaxyEditorModal.tsx');
+  assert.equal(
+    galaxy.match(/className="ui-modal-secondary-action"/g)?.length,
+    2,
+  );
+});

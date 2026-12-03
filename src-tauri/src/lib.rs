@@ -195,7 +195,7 @@ fn cancel_chat_generation(chat_id: String, state: State<'_, AppState>) -> Comman
 }
 
 #[tauri::command]
-fn list_generation_jobs(state: State<'_, AppState>) -> CommandResult<Vec<GenerationJob>> {
+async fn list_generation_jobs(state: State<'_, AppState>) -> CommandResult<Vec<GenerationJob>> {
     state.generation_jobs()
 }
 
@@ -210,8 +210,17 @@ async fn get_app_snapshot(app: tauri::AppHandle) -> CommandResult<AppSnapshot> {
     // Synchronous SQLite work must not run on the Android UI thread. No keyring IO here.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let database = state.database.lock().map_err(CommandError::internal)?;
-        db::snapshot(&database, env!("CARGO_PKG_VERSION"))
+        // A separate WAL reader sees a consistent committed snapshot even when
+        // a background operation owns the main connection's mutex.
+        let database = rusqlite::Connection::open_with_flags(
+            &state.database_path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        database.busy_timeout(std::time::Duration::from_secs(3))?;
+        let transaction = database.unchecked_transaction()?;
+        let snapshot = db::snapshot(&transaction, env!("CARGO_PKG_VERSION"))?;
+        transaction.commit()?;
+        Ok(snapshot)
     }).await.map_err(CommandError::internal)?
 }
 

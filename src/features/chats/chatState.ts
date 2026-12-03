@@ -41,6 +41,8 @@ export function reconcileChatMessages(
     if (!current) return message;
 
     const unchanged =
+      !current.pending &&
+      !current.streaming &&
       current.role === message.role &&
       current.content === message.content &&
       current.updatedAt === message.updatedAt &&
@@ -56,6 +58,7 @@ export function reconcileChatMessages(
       // displayed timestamp prevents the message header from jumping at commit.
       createdAt: current.pending ? current.createdAt : message.createdAt,
       pending: undefined,
+      streaming: undefined,
     };
   });
 
@@ -111,5 +114,44 @@ export function selectMessageVariantInSnapshot(
               : chat,
           )
         : snapshot.chats,
+  };
+}
+
+/** Do not replace an in-flight chat with a snapshot taken before its commit. */
+export function preserveGeneratingChats(
+  current: AppSnapshot,
+  incoming: AppSnapshot,
+  generatingChatIds: ReadonlySet<string>,
+): AppSnapshot {
+  if (generatingChatIds.size === 0) return incoming;
+  const liveChats = new Map(current.chats.map((chat) => [chat.id, chat]));
+  const retainedIds = new Set(
+    incoming.chats
+      .filter(
+        (chat) => generatingChatIds.has(chat.id) && liveChats.has(chat.id),
+      )
+      .map((chat) => chat.id),
+  );
+  return {
+    ...incoming,
+    chats: incoming.chats.map((chat) => {
+      const live = retainedIds.has(chat.id)
+        ? liveChats.get(chat.id)
+        : undefined;
+      return live
+        ? {
+            ...chat,
+            preview: live.preview,
+            updatedAt: live.updatedAt,
+            messageCount: live.messageCount,
+          }
+        : chat;
+    }),
+    messages: [
+      ...incoming.messages.filter(
+        (message) => !retainedIds.has(message.chatId),
+      ),
+      ...current.messages.filter((message) => retainedIds.has(message.chatId)),
+    ],
   };
 }

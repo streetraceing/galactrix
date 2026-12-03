@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import {
+  preserveGeneratingChats,
+  reconcileChatMessages,
+} from '../../src/features/chats/chatState.ts';
+import type { AppSnapshot, Chat, Message } from '../../src/types.ts';
 
 const root = new URL('../../', import.meta.url);
 const read = (path: string) => readFile(new URL(path, root), 'utf8');
@@ -71,5 +76,83 @@ test('the webview renders deltas incrementally over a scoped IPC channel', async
   assert.match(
     controller,
     /onDelta\?: \(delta: GenerationStreamDelta\) => void,/,
+  );
+});
+
+test('streamed text replaces the typing indicator without replaying variant animations', async () => {
+  const [list, controller, state] = await Promise.all([
+    read('src/features/chats/components/MessageList.tsx'),
+    read('src/app/useAppController.ts'),
+    read('src/features/chats/chatState.ts'),
+  ]);
+  assert.match(list, /const isStreaming = message\.streaming === true/);
+  assert.match(
+    list,
+    /!\(isStreaming && message\.content\.trim\(\)\.length > 0\)/,
+  );
+  assert.match(list, /enabled=\{!isMobile && !hasLiveGeneration\}/);
+  assert.match(controller, /content: text, streaming: true/);
+  assert.match(controller, /acceptingDeltas = false;\s*await refreshChat/);
+  assert.match(state, /!current\.pending &&\s*!current\.streaming/);
+  assert.match(state, /streaming: undefined/);
+});
+
+const assistantMessage = (content: string): Message => ({
+  id: 'assistant',
+  chatId: 'chat',
+  role: 'assistant',
+  content,
+  createdAt: 10,
+  remembered: false,
+  activeVariantIndex: 0,
+  variants: [],
+});
+
+test('identical final content clears transient streaming and pending flags', () => {
+  const live = {
+    ...assistantMessage('answer'),
+    pending: true,
+    streaming: true,
+  };
+  const [final] = reconcileChatMessages([live], 'chat', [
+    assistantMessage('answer'),
+  ]);
+  assert.equal(final.pending, undefined);
+  assert.equal(final.streaming, undefined);
+  assert.equal(final.content, 'answer');
+});
+
+test('unrelated snapshot refresh preserves streaming chats and updates other data', () => {
+  const live = {
+    ...assistantMessage('partial'),
+    pending: true,
+    streaming: true,
+  };
+  const oldChat = {
+    id: 'chat',
+    preview: '',
+    updatedAt: 10,
+    messageCount: 1,
+  } as Chat;
+  const current = {
+    chats: [{ ...oldChat, preview: 'partial' }],
+    messages: [live],
+  } as AppSnapshot;
+  const incoming = {
+    chats: [oldChat, { ...oldChat, id: 'other' }],
+    messages: [{ ...assistantMessage('saved'), id: 'other', chatId: 'other' }],
+  } as AppSnapshot;
+  const result = preserveGeneratingChats(current, incoming, new Set(['chat']));
+  assert.equal(
+    result.messages.find((item) => item.id === live.id),
+    live,
+  );
+  assert.equal(
+    result.chats.find((item) => item.id === 'chat')?.preview,
+    'partial',
+  );
+  assert.equal(
+    result.messages.find((item) => item.id === 'other')?.content,
+    'saved',
   );
 });
