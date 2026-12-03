@@ -1705,7 +1705,7 @@ dependencies = [
 
 [[package]]
 name = "galactrix"
-version = "1.10.5"
+version = "1.10.6"
 dependencies = [
  "futures-util",
  "jni 0.22.4",
