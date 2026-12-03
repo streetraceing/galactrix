@@ -50,3 +50,5 @@ The Android Gradle project also remains compatible with the existing local `src-
 ## Android CI
 
 CI intentionally runs a real Tauri Android debug APK build instead of `cargo ndk check`. Tauri mobile builds configure Rust/NDK details and then exercise the Gradle, JNI and bundled Android integration used by the application. This catches more relevant failures and avoids false failures caused by compiling the Tauri library outside its mobile build pipeline.
+
+Both Android workflows keep the Gradle dependency cache and retry the Tauri build only if Gradle reports an HTTP 429 for a repository GET or HEAD request. There are at most three attempts, with 60 and 120 seconds between attempts. Other errors fail immediately. The retry preserves the build exit code and arguments, including signing and target settings. If the repository remains rate limited, rerun the failed job later. The retry behavior is tested in CI without network access (`bash .github/scripts/test-retry-gradle-build.sh`).

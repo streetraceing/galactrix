@@ -43,7 +43,11 @@ test('Android CI exercises the Tauri mobile build instead of raw cargo-ndk', asy
     'utf8',
   );
   assert.match(workflow, /android-rust:/);
-  assert.match(workflow, /tauri:build:android:ci/);
+  assert.match(
+    workflow,
+    /bash \.github\/scripts\/retry-gradle-build\.sh npm run tauri:build:android:ci/,
+  );
+  assert.match(workflow, /bash \.github\/scripts\/test-retry-gradle-build\.sh/);
   assert.match(workflow, /NDK_HOME=/);
   assert.match(workflow, /NDK_VERSION: 28\.1\.13356709/);
   assert.doesNotMatch(workflow, /cargo ndk/);
@@ -129,7 +133,10 @@ test('release workflow builds desktop and signed Android artifacts', async () =>
   );
   assert.match(workflow, /tauri-apps\/tauri-action@v0\.6\.2/);
   assert.match(workflow, /Build signed Android APK and AAB/);
-  assert.match(workflow, /npm run tauri:build:android --/);
+  assert.match(
+    workflow,
+    /bash \.github\/scripts\/retry-gradle-build\.sh\s+npm run tauri:build:android --/,
+  );
   assert.match(workflow, /--apk --aab --ci/);
   assert.match(workflow, /Normalize Android artifact names/);
   assert.match(

@@ -164,6 +164,7 @@ jobs:
           fi
       - name: Build signed Android APK and AAB
         run: >-
+          bash .github/scripts/retry-gradle-build.sh
           npm run tauri:build:android --
           --target aarch64
           --target armv7
