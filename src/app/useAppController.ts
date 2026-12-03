@@ -101,6 +101,7 @@ import {
 import { errorMessage } from '../lib/errors';
 import { createRuntimeId } from '../lib/id';
 import {
+  applyStreamedTextToSnapshot,
   findMessageChatId,
   reconcileChatMessages,
   preserveGeneratingChats,
@@ -271,49 +272,16 @@ export function useAppController() {
 
   const applyStreamedText = useCallback(
     (chatId: string, messageId: string, text: string) => {
-      setSnapshot((current) => {
-        const exists = current.messages.some(
-          (message) => message.id === messageId,
-        );
-        const streamedAt = Math.floor(Date.now() / 1_000);
-        let lastMessageId: string | undefined;
-        for (let index = current.messages.length - 1; index >= 0; index -= 1) {
-          if (current.messages[index].chatId === chatId) {
-            lastMessageId = current.messages[index].id;
-            break;
-          }
-        }
-        const updatesPreview = !exists || lastMessageId === messageId;
-        return {
-          ...current,
-          chats: current.chats.map((chat) =>
-            chat.id === chatId && updatesPreview
-              ? { ...chat, preview: text, updatedAt: streamedAt }
-              : chat,
-          ),
-          messages: exists
-            ? current.messages.map((message) =>
-                message.id === messageId
-                  ? { ...message, content: text, streaming: true }
-                  : message,
-              )
-            : [
-                ...current.messages,
-                {
-                  id: messageId,
-                  chatId,
-                  role: 'assistant' as const,
-                  content: text,
-                  createdAt: streamedAt,
-                  remembered: false,
-                  activeVariantIndex: 0,
-                  variants: [],
-                  pending: true,
-                  streaming: true,
-                },
-              ],
-        };
-      });
+      const streamedAt = Math.floor(Date.now() / 1_000);
+      setSnapshot((current) =>
+        applyStreamedTextToSnapshot(
+          current,
+          chatId,
+          messageId,
+          text,
+          streamedAt,
+        ),
+      );
     },
     [],
   );

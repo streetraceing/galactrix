@@ -7,17 +7,38 @@
 - Never change the application version yourself. Do not run `npm run version:*`, `npm run release:prepare:*` or similar scripts, and do not edit version fields in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` or `src-tauri/tauri.conf.json`. Preparing a release is the maintainer's job (see RELEASING.md).
 - Instead, for every task decide whether the change warrants a release and write the recommendation in the chat, on the line below the suggested commit message: `none`, `patch`, `minor` or `major`, with a one-line reason.
 - Classify the change by its user-facing impact:
-  - `none` — no behavior change at all: comments, formatting, docs/README edits, CI tweaks, or metadata such as `chore: changed package description` — this needs no new version.
-  - `patch` — backwards-compatible fixes users can feel: bug fixes, corrected translations, small UX corrections.
-  - `minor` — new user-facing functionality: new features, screens, commands, settings, or notable behavior additions.
-  - `major` — breaking changes: incompatible data or backup formats, removed features, or workflows that stop working as before.
+  - `none` - no behavior change at all: comments, formatting, docs/README edits, CI tweaks, or metadata such as `chore: changed package description` - this needs no new version.
+  - `patch` - backwards-compatible fixes users can feel: bug fixes, corrected translations, small UX corrections.
+  - `minor` - new user-facing functionality: new features, screens, commands, settings, or notable behavior additions.
+  - `major` - breaking changes: incompatible data or backup formats, removed features, or workflows that stop working as before.
 - When a change could justify two levels, recommend the smaller one. For several changes in one release, recommend the highest level among them.
 - Base every recommendation on the actual repository state, not on memory: read the current version from `package.json` (or `git log`) before suggesting a bump, never recommend a version that already exists or has shipped, and when work has already been released under a different version than suggested, correct the `TODO.md` entries to the actually released one.
 - In `TODO.md`, append `Implemented in vX.Y.Z` using the version you recommended in chat; the maintainer applies the actual bump when releasing, so never bump the version just to make the entry true.
 
+## Anti-slop and anti-vibe-coding rules
+
+### Writing and interface copy
+
+- Use ordinary hyphens (`-`) for sentence separators instead of long em or en dashes in authored copy, comments and documentation. Do not change mathematical symbols, syntax, quoted material or imported documentation just to enforce punctuation.
+- Use sentence case for headings and labels: `Основное`, not `ОСНОВНОЕ`; `General settings`, not `GENERAL SETTINGS`. Keep real acronyms (API, SQL, HTTP) and established identifiers intact. Do not use CSS `uppercase` to disguise heading casing.
+- Write short, specific labels and messages in natural Russian or English. Prefer a verb that describes the action. Do not repeat the title in its description, add marketing slogans, filler, unnecessary emoji, decorative badges or generic motivational text.
+- Keep translation keys and placeholders consistent. Do not put product copy directly in JSX or translate user content. Preserve existing terminology and use the same label for the same action.
+- Follow the existing visual system. No gratuitous gradients, glass effects, glow, nested cards, overlarge headings, decorative icons, excessive rounding or animations. Do not use color or decoration to compensate for weak hierarchy. Optimize for narrow screens and real content, not a showcase screenshot.
+
+### Implementation
+
+- Read the relevant code, tests, architecture and dependency contracts before changing anything. Identify the actual failure or cost; do not guess an API, invent a field, or patch the visible symptom while leaving the underlying state inconsistent.
+- Prefer the smallest cohesive change that resolves the root cause. Reuse an existing helper only when its contract matches. Extract real domain responsibilities and repeated invariants, not one-line wrappers or speculative abstraction layers. Do not add a dependency without a concrete reason.
+- Use descriptive domain names. Keep types precise; do not silence errors with `any`, unsafe casts, non-null assertions, broad exception swallowing or disabling lint rules. Handle failure, cancellation, stale responses, empty data and concurrency explicitly at the appropriate boundary.
+- Avoid duplicated state, repeated full-list scans in hot paths, unbounded caches and redundant effects. Measure or explain the complexity change; do not claim a speedup without evidence. Keep IPC contracts, persisted data, and existing behavior compatible unless a migration is explicitly required.
+- Remove dead code introduced or made obsolete by the task, not unrelated legacy code. Comments explain non-obvious constraints and tradeoffs, not what the next line does. No generated-looking section banners, placeholder TODOs, speculative features, or duplicate fallback implementations.
+- Keep edits scoped and reviewable. Do not rewrite entire files to change formatting, rename things for novelty, or combine a refactor with unrelated UI redesign. Preserve generated documentation blocks and user-authored material.
+- Add behavior-focused regression tests for changed logic, using fixed clocks and deterministic fixtures. Do not weaken assertions, change expected results merely to make tests pass, mock away the failing path or claim tests that were not executed. Source guards complement, not replace, behavioral tests.
+- Review the diff before delivery. Report actual checks and unresolved blockers, distinguish measured results from estimates, and never describe a partial refactor as a complete rewrite or a successful production build.
+
 ## Task quality and device adaptation
 
-- Treat bug-hunting as part of every feature task, not a follow-up. Before finishing, re-read the changed screens and flows looking for: content overflowing or clipped on narrow phones (~360px), buttons or text running past the viewport, unreadable text on tinted backgrounds (never use `*-foreground` tokens on translucent `/10`–`/15` fills — they resolve to dark), broken focus or scroll anchoring, and stale state after background mutations.
+- Treat bug-hunting as part of every feature task, not a follow-up. Before finishing, re-read the changed screens and flows looking for: content overflowing or clipped on narrow phones (~360px), buttons or text running past the viewport, unreadable text on tinted backgrounds (never use `*-foreground` tokens on translucent `/10`-`/15` fills - they resolve to dark), broken focus or scroll anchoring, and stale state after background mutations.
 - Adapt every new or changed surface to all device classes by default: layouts must stack into a single column on phones and only go side by side from the `sm:`/`md:` breakpoints up; primary actions are full width on phones; touch targets stay at least ~40px; modals keep their content in a `dvh`-capped scrollable area; the layout must survive the Android keyboard overlaying the screen (it does not resize it).
 - Shared components (tabs, selection toolbars, panels, modals) must be re-verified in every place they are used, not just the new one.
 - Pin each UX/mobile invariant you introduce with a source-assertion test in `test/frontend`, following the existing guard-test style, so regressions fail `npm test` instead of shipping.
@@ -29,7 +50,7 @@
 - Read `TODO.md` before planning any feature, UX, performance, or architectural refactor task.
 - Give every roadmap item a stable `TODO-NNN` identifier and preserve that identifier for its entire lifetime.
 - Add an item only when it is a concrete project improvement rather than a routine implementation detail or incidental bug fix.
-- When an item is fully implemented, tested, and assigned to a release, move it to `Completed`, check it, strike through its original text, and append `Implemented in vX.Y.Z` using the version recommended under `Versioning rules` — never by bumping the version yourself.
+- When an item is fully implemented, tested, and assigned to a release, move it to `Completed`, check it, strike through its original text, and append `Implemented in vX.Y.Z` using the version recommended under `Versioning rules` - never by bumping the version yourself.
 - Never mark partially implemented work as complete. Update its wording or split the remaining work into a new item while preserving the completed item's history.
 - Do not delete completed items; they form a lightweight release history. If an idea is abandoned, move it to `Dropped` with a short reason instead of presenting it as implemented.
 - Update `TODO.md` in the same task whenever roadmap scope is added, completed, split, or dropped.

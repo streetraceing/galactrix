@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
+  applyStreamedTextToSnapshot,
   preserveGeneratingChats,
   reconcileChatMessages,
 } from '../../src/features/chats/chatState.ts';
@@ -91,7 +92,11 @@ test('streamed text replaces the typing indicator without replaying variant anim
     /!\(isStreaming && message\.content\.trim\(\)\.length > 0\)/,
   );
   assert.match(list, /enabled=\{!isMobile && !hasLiveGeneration\}/);
-  assert.match(controller, /content: text, streaming: true/);
+  assert.match(
+    controller,
+    /applyStreamedTextToSnapshot\(\s*current,\s*chatId,\s*messageId,\s*text,\s*streamedAt,?\s*\)/,
+  );
+  assert.match(state, /content: text, streaming: true/);
   assert.match(controller, /acceptingDeltas = false;\s*await refreshChat/);
   assert.match(state, /!current\.pending &&\s*!current\.streaming/);
   assert.match(state, /streaming: undefined/);
@@ -155,4 +160,90 @@ test('unrelated snapshot refresh preserves streaming chats and updates other dat
     result.messages.find((item) => item.id === 'other')?.content,
     'saved',
   );
+});
+
+test('stream deltas update only their assistant and preserve unrelated references', () => {
+  const old = assistantMessage('old');
+  const latest = { ...assistantMessage('latest'), id: 'latest' };
+  const other = {
+    ...assistantMessage('unrelated'),
+    id: 'other-message',
+    chatId: 'other',
+  };
+  const chat = { id: 'chat', preview: 'latest', updatedAt: 10 } as Chat;
+  const otherChat = { ...chat, id: 'other' };
+  const snapshot = {
+    chats: [chat, otherChat],
+    messages: [old, latest, other],
+  } as AppSnapshot;
+
+  const older = applyStreamedTextToSnapshot(
+    snapshot,
+    'chat',
+    old.id,
+    'regenerated',
+    20,
+  );
+  assert.equal(older.chats, snapshot.chats);
+  assert.equal(older.messages[0].content, 'regenerated');
+  assert.equal(older.messages[1], latest);
+  assert.equal(older.messages[2], other);
+  const current = applyStreamedTextToSnapshot(
+    older,
+    'chat',
+    latest.id,
+    'stream',
+    21,
+  );
+  assert.equal(current.chats[0].preview, 'stream');
+  assert.equal(current.chats[1], otherChat);
+  assert.equal(
+    applyStreamedTextToSnapshot(current, 'chat', latest.id, 'stream', 21),
+    current,
+  );
+  assert.equal(
+    applyStreamedTextToSnapshot(current, 'chat', other.id, 'wrong', 22),
+    current,
+  );
+  assert.equal(
+    applyStreamedTextToSnapshot(current, 'deleted', 'new', 'wrong', 22),
+    current,
+  );
+  const userMessage = { ...latest, role: 'user' as const };
+  const withUser = { ...snapshot, messages: [userMessage] };
+  assert.equal(
+    applyStreamedTextToSnapshot(withUser, 'chat', userMessage.id, 'wrong', 22),
+    withUser,
+  );
+});
+
+test('stream deltas create a missing placeholder without mutating the old snapshot', () => {
+  const chat = { id: 'chat', preview: '', updatedAt: 10 } as Chat;
+  const snapshot = { chats: [chat], messages: [] } as AppSnapshot;
+  const next = applyStreamedTextToSnapshot(
+    snapshot,
+    'chat',
+    'new',
+    'partial',
+    30,
+  );
+  assert.equal(snapshot.messages.length, 0);
+  assert.equal(next.messages.length, 1);
+  assert.equal(next.messages[0].pending, true);
+  assert.equal(next.messages[0].streaming, true);
+  assert.equal(next.messages[0].createdAt, 30);
+  assert.equal(next.chats[0].preview, 'partial');
+});
+
+test('reconciliation does not discard variant feedback changes', () => {
+  const variant = { id: 'v', index: 0, content: 'answer', createdAt: 10 };
+  const current = { ...assistantMessage('answer'), variants: [variant] };
+  const incoming = {
+    ...current,
+    variants: [{ ...variant, rating: 1, note: 'Useful' }],
+  };
+  const [next] = reconcileChatMessages([current], 'chat', [incoming]);
+  assert.equal(next.variants[0].rating, 1);
+  assert.equal(next.variants[0].note, 'Useful');
+  assert.equal(reconcileChatMessages([next], 'chat', [incoming])[0], next);
 });

@@ -60,37 +60,45 @@ export function listChatCollections({
   generatingChatIds?: ReadonlySet<string>;
   nowMs?: number;
 }): ChatCollection[] {
+  let unreadCount = 0;
+  let recentCount = 0;
+  let generatingCount = 0;
+  const tagCounts = new Map<string, number>();
+  const characterCounts = new Map<string, number>();
+  const providerCounts = new Map<string, number>();
+  for (const chat of chats) {
+    if (isChatUnread(chat)) unreadCount += 1;
+    if (isRecentlyActive(chat, nowMs)) recentCount += 1;
+    if (generatingChatIds.has(chat.id)) generatingCount += 1;
+    for (const tag of new Set(chat.tags)) {
+      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+    }
+    if (chat.characterId) {
+      characterCounts.set(
+        chat.characterId,
+        (characterCounts.get(chat.characterId) ?? 0) + 1,
+      );
+    }
+    if (chat.providerId) {
+      providerCounts.set(
+        chat.providerId,
+        (providerCounts.get(chat.providerId) ?? 0) + 1,
+      );
+    }
+  }
   const collections: ChatCollection[] = [
-    {
-      id: 'all',
-      kind: 'all',
-      count: chats.length,
-    },
-    {
-      id: 'unread',
-      kind: 'unread',
-      count: chats.filter(isChatUnread).length,
-    },
-    {
-      id: 'recent',
-      kind: 'recent',
-      count: chats.filter((chat) => isRecentlyActive(chat, nowMs)).length,
-    },
+    { id: 'all', kind: 'all', count: chats.length },
+    { id: 'unread', kind: 'unread', count: unreadCount },
+    { id: 'recent', kind: 'recent', count: recentCount },
   ];
-  if (generatingChatIds.size > 0) {
+  if (generatingCount > 0) {
     collections.push({
       id: 'generating',
       kind: 'generating',
-      count: generatingChatIds.size,
+      count: generatingCount,
     });
   }
 
-  const tagCounts = new Map<string, number>();
-  for (const chat of chats) {
-    for (const tag of chat.tags) {
-      tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-    }
-  }
   for (const [tag, count] of [...tagCounts.entries()].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
@@ -98,9 +106,7 @@ export function listChatCollections({
   }
 
   for (const character of characters) {
-    const count = chats.filter(
-      (chat) => chat.characterId === character.id,
-    ).length;
+    const count = characterCounts.get(character.id) ?? 0;
     if (count > 0) {
       collections.push({
         id: `character:${character.id}`,
@@ -112,9 +118,7 @@ export function listChatCollections({
   }
 
   for (const provider of providers) {
-    const count = chats.filter(
-      (chat) => chat.providerId === provider.id,
-    ).length;
+    const count = providerCounts.get(provider.id) ?? 0;
     if (count > 0) {
       collections.push({
         id: `provider:${provider.id}`,

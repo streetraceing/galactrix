@@ -114,3 +114,18 @@ test('chat statistics are wired into the chat menus', async () => {
   assert.match(actions, /run\('stats'\)/);
   assert.match(screen, /<ChatStatsModal/);
 });
+
+test('unsorted messages preserve chronological tie-breaking for equally active days', () => {
+  const early = new Date(2026, 11, 1, 12).getTime() / 1_000;
+  const late = new Date(2026, 11, 3, 12).getTime() / 1_000;
+  const stats = buildChatStats([
+    message({ id: 'late', createdAt: late }),
+    message({ id: 'early', createdAt: early }),
+  ]);
+  assert.equal(stats.firstMessageAt, early);
+  assert.equal(stats.lastMessageAt, late);
+  assert.deepEqual(stats.activeDays, [
+    { dayKey: '2026-12-01', count: 1 },
+    { dayKey: '2026-12-03', count: 1 },
+  ]);
+});

@@ -32,7 +32,7 @@ pub(crate) use galaxy::{delete_galaxy_item, upsert_galaxy_item};
 pub(crate) use health::{build_health_report, repair_health_issues};
 pub use revisions::{list_entity_revisions, list_variant_feedback, restore_entity_revision};
 pub(crate) use settings::{
-    budget_status, get_settings, provider_ids, update_settings, usage_history,
+    budget_status, get_settings, provider_ids, record_usage, update_settings, usage_history,
 };
 
 pub fn open(path: &Path) -> CommandResult<Connection> {
@@ -209,6 +209,12 @@ pub(crate) fn migrate(connection: &Connection) -> CommandResult<()> {
                 created_at INTEGER NOT NULL,
                 FOREIGN KEY(provider_id) REFERENCES providers(id) ON DELETE SET NULL
             );
+
+            CREATE INDEX IF NOT EXISTS idx_usage_events_created
+                ON usage_events(created_at);
+
+            CREATE INDEX IF NOT EXISTS idx_usage_events_provider_created
+                ON usage_events(provider_id, created_at);
 
             CREATE TABLE IF NOT EXISTS entity_revisions (
                 id TEXT PRIMARY KEY,
@@ -2841,30 +2847,6 @@ pub fn delete_provider(connection: &Connection, id: &str) -> CommandResult<()> {
 
     transaction.execute("DELETE FROM providers WHERE id = ?1", params![id])?;
     transaction.commit().map_err(CommandError::internal)
-}
-
-pub fn record_usage(
-    connection: &Connection,
-    id: &str,
-    provider_id: &str,
-    model: &str,
-    input_tokens: i64,
-    output_tokens: i64,
-) -> CommandResult<()> {
-    connection.execute(
-        "INSERT INTO usage_events (
-                id, provider_id, model, input_tokens, output_tokens, request_count, created_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)",
-        params![
-            id,
-            provider_id,
-            model,
-            input_tokens.max(0),
-            output_tokens.max(0),
-            now_unix()
-        ],
-    )?;
-    Ok(())
 }
 
 pub(crate) fn now_unix() -> i64 {

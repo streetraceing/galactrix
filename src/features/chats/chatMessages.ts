@@ -10,9 +10,13 @@ export function messagesForChat(messages: Message[], chatId: string) {
   return messages.filter((message) => message.chatId === chatId);
 }
 
-export function groupMessagesByChat(messages: Message[]) {
+export function groupMessagesByChat(
+  messages: readonly Message[],
+  chatIds?: ReadonlySet<string>,
+) {
   const grouped = new Map<string, Message[]>();
   for (const message of messages) {
+    if (chatIds && !chatIds.has(message.chatId)) continue;
     const chatMessages = grouped.get(message.chatId);
     if (chatMessages) chatMessages.push(message);
     else grouped.set(message.chatId, [message]);

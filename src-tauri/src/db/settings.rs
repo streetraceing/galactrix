@@ -9,6 +9,8 @@ use crate::models::{
 
 use super::now_unix;
 
+const DAY_SECONDS: i64 = 86_400;
+
 pub(crate) fn get_settings(connection: &Connection) -> CommandResult<AppSettings> {
     connection
         .query_row(
@@ -62,8 +64,31 @@ pub(crate) fn get_settings(connection: &Connection) -> CommandResult<AppSettings
         .map_err(CommandError::internal)
 }
 
+pub(crate) fn record_usage(
+    connection: &Connection,
+    id: &str,
+    provider_id: &str,
+    model: &str,
+    input_tokens: i64,
+    output_tokens: i64,
+) -> CommandResult<()> {
+    connection.execute(
+        "INSERT INTO usage_events (
+                id, provider_id, model, input_tokens, output_tokens, request_count, created_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)",
+        params![
+            id,
+            provider_id,
+            model,
+            input_tokens.max(0),
+            output_tokens.max(0),
+            now_unix()
+        ],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn usage_history(connection: &Connection) -> CommandResult<Vec<UsagePoint>> {
-    const DAY_SECONDS: i64 = 86_400;
     const MIN_HISTORY_DAYS: i64 = 42;
 
     let today = now_unix().div_euclid(DAY_SECONDS);
@@ -168,10 +193,9 @@ pub(crate) fn provider_ids(connection: &Connection) -> CommandResult<HashSet<Str
     Ok(ids)
 }
 
-/// Start of the current UTC period for a budget rule, aligned with the
-/// day buckets used by [`usage_history`].
-fn period_start(period: &str, now: i64) -> i64 {
-    let days = now.div_euclid(86_400);
+/// Half-open UTC period, aligned with the day buckets in [`usage_history`].
+fn period_bounds(period: &str, now: i64) -> (i64, i64) {
+    let days = now.div_euclid(DAY_SECONDS);
     if period == "month" {
         // civil_from_days (Hinnant): convert UTC day number to y/m/d.
         let z = days + 719_468;
@@ -183,9 +207,17 @@ fn period_start(period: &str, now: i64) -> i64 {
         let mp = (5 * doy + 2) / 153;
         let month = if mp < 10 { mp + 3 } else { mp - 9 };
         let year = if month <= 2 { y + 1 } else { y };
-        return days_from_civil(year, month, 1) * 86_400;
+        let (next_year, next_month) = if month == 12 {
+            (year + 1, 1)
+        } else {
+            (year, month + 1)
+        };
+        return (
+            days_from_civil(year, month, 1) * DAY_SECONDS,
+            days_from_civil(next_year, next_month, 1) * DAY_SECONDS,
+        );
     }
-    days * 86_400
+    (days * DAY_SECONDS, (days + 1) * DAY_SECONDS)
 }
 
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
@@ -199,24 +231,45 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 }
 
 pub(crate) fn budget_status(connection: &Connection) -> CommandResult<Vec<BudgetStatus>> {
+    budget_status_at(connection, now_unix())
+}
+
+pub(super) fn budget_status_at(connection: &Connection, now: i64) -> CommandResult<Vec<BudgetStatus>> {
     let settings = get_settings(connection)?;
     if settings.budgets.is_empty() {
         return Ok(Vec::new());
     }
-    let now = now_unix();
+    let mut global_usage = connection.prepare_cached(
+        "SELECT COALESCE(SUM(input_tokens + output_tokens), 0),
+                COALESCE(SUM(request_count), 0)
+         FROM usage_events WHERE created_at >= ?1 AND created_at < ?2",
+    )?;
+    let mut provider_usage = connection.prepare_cached(
+        "SELECT COALESCE(SUM(input_tokens + output_tokens), 0),
+                COALESCE(SUM(request_count), 0)
+         FROM usage_events
+         WHERE provider_id = ?1 AND created_at >= ?2 AND created_at < ?3",
+    )?;
+    let mut totals = HashMap::new();
     let mut statuses = Vec::with_capacity(settings.budgets.len());
     for rule in &settings.budgets {
-        let start = period_start(&rule.period, now);
-        let (used_tokens, used_requests): (i64, i64) = connection
-            .query_row(
-                "SELECT COALESCE(SUM(input_tokens + output_tokens), 0),
-                        COALESCE(SUM(request_count), 0)
-                 FROM usage_events
-                 WHERE created_at >= ?1 AND (?2 IS NULL OR provider_id = ?2)",
-                params![start, rule.provider_id],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
-            )
-            .map_err(CommandError::internal)?;
+        let (start, end) = period_bounds(&rule.period, now);
+        let key = (rule.provider_id.as_deref(), start, end);
+        let (used_tokens, used_requests): (i64, i64) = if let Some(total) = totals.get(&key) {
+            *total
+        } else {
+            let total = match rule.provider_id.as_deref() {
+                Some(provider_id) => provider_usage.query_row(
+                    params![provider_id, start, end],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )?,
+                None => global_usage.query_row(params![start, end], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?,
+            };
+            totals.insert(key, total);
+            total
+        };
         let exceeded = (rule.token_limit > 0 && used_tokens >= rule.token_limit)
             || (rule.request_limit > 0 && used_requests >= rule.request_limit);
         statuses.push(BudgetStatus {
@@ -231,4 +284,25 @@ pub(crate) fn budget_status(connection: &Connection) -> CommandResult<Vec<Budget
         });
     }
     Ok(statuses)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn budget_periods_follow_utc_calendar_boundaries() {
+        for (day, start, end) in [
+            (1_706_745_600, 1_706_745_600, 1_709_251_200), // 2024-02-01
+            (1_709_164_800, 1_706_745_600, 1_709_251_200), // 2024-02-29
+            (1_796_083_200, 1_796_083_200, 1_798_761_600), // 2026-12-01
+            (1_796_256_000, 1_796_083_200, 1_798_761_600), // 2026-12-03
+            (1_798_761_600, 1_798_761_600, 1_801_440_000), // 2027-01-01
+            (1_740_700_800, 1_738_368_000, 1_740_787_200), // 2025-02-28
+        ] {
+            assert_eq!(period_bounds("month", day), (start, end));
+            assert_eq!(period_bounds("month", day + DAY_SECONDS - 1), (start, end));
+            assert_eq!(period_bounds("day", day), (day, day + DAY_SECONDS));
+        }
+    }
 }

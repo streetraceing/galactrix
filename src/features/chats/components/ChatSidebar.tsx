@@ -92,24 +92,14 @@ function ChatSidebarComponent({
       }),
     [generatingChatIds, providers, scopedChats, characters],
   );
-  const collectionChatIds = useMemo(
-    () =>
-      new Set(
-        chatsInCollection(scopedChats, collectionId, generatingChatIds).map(
-          (chat) => chat.id,
-        ),
-      ),
+  const collectionChats = useMemo(
+    () => chatsInCollection(scopedChats, collectionId, generatingChatIds),
     [collectionId, generatingChatIds, scopedChats],
   );
   const deferredQuery = useDeferredValue(query);
   const searchResults = useMemo(
-    () =>
-      searchChats(
-        scopedChats.filter((chat) => collectionChatIds.has(chat.id)),
-        messages,
-        deferredQuery,
-      ),
-    [collectionChatIds, deferredQuery, messages, scopedChats],
+    () => searchChats(collectionChats, messages, deferredQuery),
+    [collectionChats, deferredQuery, messages],
   );
   const filteredChats = useMemo(
     () => searchResults.map((result) => result.chat),

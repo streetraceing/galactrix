@@ -1739,7 +1739,8 @@ fn budget_status_sums_usage_per_period_and_provider() {
         )
         .expect("provider must be created");
 
-    let now = crate::db::now_unix();
+    // 2026-12-03 12:00 UTC. Keep the fixture independent of the wall clock.
+    let now = 1_796_299_200_i64;
     let day_start = now.div_euclid(86_400) * 86_400;
     let mut settings = get_settings(&connection).expect("settings must load");
     settings.budgets = vec![
@@ -1757,6 +1758,13 @@ fn budget_status_sums_usage_per_period_and_provider() {
             token_limit: 10_000,
             request_limit: 0,
         },
+        BudgetSettings {
+            id: "provider-month-low-limit".into(),
+            provider_id: Some("provider-1".into()),
+            period: "month".into(),
+            token_limit: 5_000,
+            request_limit: 0,
+        },
     ];
     update_settings(&connection, &settings).expect("settings must save");
 
@@ -1767,11 +1775,14 @@ fn budget_status_sums_usage_per_period_and_provider() {
         ("u3", 400, 10, 2, None),
         // Outside the current day but inside the current month.
         ("old", 5_000, 500, 1, Some("provider-1")),
+        ("previous-month", 9_000, 0, 1, Some("provider-1")),
+        ("next-month", 9_000, 0, 1, Some("provider-1")),
     ] {
-        let created = if id == "old" {
-            day_start - 3 * 86_400 + 100
-        } else {
-            day_start + 100
+        let created = match id {
+            "old" => day_start - 2 * 86_400,
+            "previous-month" => day_start - 2 * 86_400 - 1,
+            "next-month" => day_start + 29 * 86_400,
+            _ => day_start,
         };
         connection
             .execute(
@@ -1783,8 +1794,8 @@ fn budget_status_sums_usage_per_period_and_provider() {
             .expect("usage event must be created");
     }
 
-    let statuses = budget_status(&connection).expect("status must compute");
-    assert_eq!(statuses.len(), 2);
+    let statuses = settings::budget_status_at(&connection, now).expect("status must compute");
+    assert_eq!(statuses.len(), 3);
 
     let global = statuses.iter().find(|s| s.rule_id == "global-day").unwrap();
     // Global day rule counts every event of the day: (150 + 230 + 410) tokens, 4 requests.
@@ -1801,6 +1812,14 @@ fn budget_status_sums_usage_per_period_and_provider() {
     assert_eq!(per_provider.used_requests, 3);
     assert!(!per_provider.exceeded);
 
+    let low_limit = statuses
+        .iter()
+        .find(|s| s.rule_id == "provider-month-low-limit")
+        .unwrap();
+    assert_eq!(low_limit.used_tokens, per_provider.used_tokens);
+    assert_eq!(low_limit.used_requests, per_provider.used_requests);
+    assert!(low_limit.exceeded);
+
     // Crossing the request ceiling flips the flag.
     connection
         .execute(
@@ -1810,7 +1829,7 @@ fn budget_status_sums_usage_per_period_and_provider() {
             params![day_start + 200],
         )
         .expect("usage event must be created");
-    let statuses = budget_status(&connection).expect("status must compute");
+    let statuses = settings::budget_status_at(&connection, now).expect("status must compute");
     let global = statuses.iter().find(|s| s.rule_id == "global-day").unwrap();
     assert!(global.exceeded);
 }

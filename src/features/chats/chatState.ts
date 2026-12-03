@@ -12,16 +12,22 @@ function sameMessageVariants(
   left: Message['variants'],
   right: Message['variants'],
 ) {
+  if (left === right) return true;
   if (left.length !== right.length) return false;
   return left.every((variant, index) => {
     const candidate = right[index];
+    if (variant === candidate) return true;
     return (
       candidate != null &&
       variant.id === candidate.id &&
       variant.index === candidate.index &&
       variant.content === candidate.content &&
       variant.createdAt === candidate.createdAt &&
-      Boolean(variant.edited) === Boolean(candidate.edited)
+      Boolean(variant.edited) === Boolean(candidate.edited) &&
+      variant.rating === candidate.rating &&
+      variant.note === candidate.note &&
+      (variant.report === candidate.report ||
+        JSON.stringify(variant.report) === JSON.stringify(candidate.report))
     );
   });
 }
@@ -31,11 +37,12 @@ export function reconcileChatMessages(
   chatId: string,
   incomingMessages: Message[],
 ) {
-  const currentById = new Map(
-    currentMessages
-      .filter((message) => message.chatId === chatId)
-      .map((message) => [message.id, message] as const),
-  );
+  const currentById = new Map<string, Message>();
+  const otherMessages: Message[] = [];
+  for (const message of currentMessages) {
+    if (message.chatId === chatId) currentById.set(message.id, message);
+    else otherMessages.push(message);
+  }
   const reconciled = incomingMessages.map((message) => {
     const current = currentById.get(message.id);
     if (!current) return message;
@@ -62,10 +69,7 @@ export function reconcileChatMessages(
     };
   });
 
-  return [
-    ...currentMessages.filter((message) => message.chatId !== chatId),
-    ...reconciled,
-  ];
+  return [...otherMessages, ...reconciled];
 }
 
 export function findMessageChatId(messages: Message[], messageId: string) {
@@ -154,4 +158,59 @@ export function preserveGeneratingChats(
       ...current.messages.filter((message) => retainedIds.has(message.chatId)),
     ],
   };
+}
+
+export function applyStreamedTextToSnapshot(
+  snapshot: AppSnapshot,
+  chatId: string,
+  messageId: string,
+  text: string,
+  streamedAt: number,
+): AppSnapshot {
+  const chatIndex = snapshot.chats.findIndex((chat) => chat.id === chatId);
+  if (chatIndex < 0) return snapshot;
+
+  let messageIndex = -1;
+  let latestMessageId: string | undefined;
+  for (let index = snapshot.messages.length - 1; index >= 0; index -= 1) {
+    const message = snapshot.messages[index];
+    if (message.chatId === chatId) latestMessageId ??= message.id;
+    if (message.id !== messageId) continue;
+    if (message.chatId !== chatId || message.role !== 'assistant') {
+      return snapshot;
+    }
+    messageIndex = index;
+    break;
+  }
+
+  const messages = snapshot.messages.slice();
+  if (messageIndex >= 0) {
+    const message = messages[messageIndex];
+    if (message.content === text && message.streaming) return snapshot;
+    messages[messageIndex] = { ...message, content: text, streaming: true };
+  } else {
+    messages.push({
+      id: messageId,
+      chatId,
+      role: 'assistant',
+      content: text,
+      createdAt: streamedAt,
+      remembered: false,
+      activeVariantIndex: 0,
+      variants: [],
+      pending: true,
+      streaming: true,
+    });
+  }
+
+  if (messageIndex >= 0 && latestMessageId !== messageId) {
+    return { ...snapshot, messages };
+  }
+  const chat = snapshot.chats[chatIndex];
+  if (chat.preview === text && chat.updatedAt === streamedAt) {
+    return { ...snapshot, messages };
+  }
+  const chats = snapshot.chats.slice();
+  chats[chatIndex] = { ...chat, preview: text, updatedAt: streamedAt };
+  return { ...snapshot, chats, messages };
 }

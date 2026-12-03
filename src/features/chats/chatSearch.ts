@@ -1,4 +1,5 @@
 import type { Chat, Message } from '../../types';
+import { groupMessagesByChat } from './chatMessages';
 
 export type ChatSearchResult = {
   chat: Chat;
@@ -37,12 +38,10 @@ export function searchChats(
     return chats.map((chat) => ({ chat, score: 0 }));
   }
   const tokens = normalizedQuery.split(' ').filter(Boolean);
-  const messagesByChat = new Map<string, Message[]>();
-  for (const message of messages) {
-    const grouped = messagesByChat.get(message.chatId);
-    if (grouped) grouped.push(message);
-    else messagesByChat.set(message.chatId, [message]);
-  }
+  const messagesByChat = groupMessagesByChat(
+    messages,
+    new Set(chats.map((chat) => chat.id)),
+  );
 
   return chats
     .map((chat): ChatSearchResult | null => {
@@ -61,10 +60,12 @@ export function searchChats(
         const message = chatMessages[index];
         const normalizedContent = normalizeSearchText(message.content);
         const exactPhrase = normalizedContent.includes(normalizedQuery);
-        const allTokens = tokens.every((token) =>
-          normalizedContent.includes(token),
-        );
-        if (!exactPhrase && !allTokens) continue;
+        if (
+          !exactPhrase &&
+          !tokens.every((token) => normalizedContent.includes(token))
+        ) {
+          continue;
+        }
         matchedMessage = message;
         score += exactPhrase ? 70 : 42;
         score += Math.max(0, 12 - (chatMessages.length - 1 - index));

@@ -171,3 +171,31 @@ test('chat organization is wired through the backend boundary and sidebar', asyn
   assert.match(screen, /generatingChatIds/);
   assert.match(modal, /onApply/);
 });
+
+test('collection counts match filtered chats even with duplicate tags and out-of-scope jobs', () => {
+  const chats = [
+    chat({ id: 'a', tags: ['work', 'work', 'other'], providerId: 'p' }),
+    chat({ id: 'b', tags: ['work'] }),
+  ];
+  const generatingChatIds = new Set(['a', 'missing']);
+  const collections = listChatCollections({
+    chats,
+    generatingChatIds,
+    providers: [{ id: 'p', name: 'Lab' }],
+    nowMs: NOW_MS,
+  });
+  for (const collection of collections) {
+    assert.equal(
+      collection.count,
+      chatsInCollection(chats, collection.id, generatingChatIds, NOW_MS).length,
+    );
+  }
+  assert.equal(collections.find((item) => item.id === 'tag:work')?.count, 2);
+  assert.equal(collections.find((item) => item.id === 'generating')?.count, 1);
+  const withoutJobs = listChatCollections({
+    chats,
+    generatingChatIds: new Set(['missing']),
+    nowMs: NOW_MS,
+  });
+  assert.ok(!withoutJobs.some((item) => item.id === 'generating'));
+});

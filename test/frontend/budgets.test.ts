@@ -64,10 +64,13 @@ test('budgets persist in settings and warn before generations start', async () =
   assert.match(db, /"app_settings",\s*"budgets_json"/);
   assert.match(settingsStorage, /budgets_json = \?22/);
   assert.match(settingsStorage, /pub\(crate\) fn budget_status/);
+  assert.match(settingsStorage, /created_at >= \?1 AND created_at < \?2/);
   assert.match(
     settingsStorage,
-    /created_at >= \?1 AND \(\?2 IS NULL OR provider_id = \?2\)/,
+    /provider_id = \?1 AND created_at >= \?2 AND created_at < \?3/,
   );
+  assert.match(db, /ON usage_events\(provider_id, created_at\)/);
+  assert.match(db, /ON usage_events\(created_at\)/);
   assert.match(models, /pub struct BudgetSettings/);
   assert.match(models, /pub budgets: Vec<BudgetSettings>/);
   assert.match(lib, /fn get_budget_status/);

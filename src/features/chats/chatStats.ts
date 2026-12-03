@@ -21,12 +21,8 @@ function localDayKey(timestampSeconds: number): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-/// Aggregates a conversation's messages into presentation-ready statistics.
-/// Token totals prefer provider-reported usage from generation reports and
-/// fall back to the per-response estimates.
+// Token totals prefer provider-reported usage over per-response estimates.
 export function buildChatStats(messages: Message[]): ChatStats {
-  const ordered = [...messages].sort((a, b) => a.createdAt - b.createdAt);
-
   let userCount = 0;
   let assistantCount = 0;
   let systemCount = 0;
@@ -35,15 +31,31 @@ export function buildChatStats(messages: Message[]): ChatStats {
   let estimatedTokens = 0;
   let latencySum = 0;
   let latencyCount = 0;
-  const dayCounts = new Map<string, number>();
+  const dayCounts = new Map<string, { count: number; firstAt: number }>();
+  let firstMessageAt: number | null = null;
+  let lastMessageAt: number | null = null;
 
-  for (const message of ordered) {
+  for (const message of messages) {
+    firstMessageAt = Math.min(
+      firstMessageAt ?? message.createdAt,
+      message.createdAt,
+    );
+    lastMessageAt = Math.max(
+      lastMessageAt ?? message.createdAt,
+      message.createdAt,
+    );
     if (message.role === 'user') userCount += 1;
     else if (message.role === 'assistant') assistantCount += 1;
     else systemCount += 1;
 
     const dayKey = localDayKey(message.createdAt);
-    dayCounts.set(dayKey, (dayCounts.get(dayKey) ?? 0) + 1);
+    const day = dayCounts.get(dayKey);
+    if (day) {
+      day.count += 1;
+      day.firstAt = Math.min(day.firstAt, message.createdAt);
+    } else {
+      dayCounts.set(dayKey, { count: 1, firstAt: message.createdAt });
+    }
 
     if (message.role !== 'assistant') continue;
     const report = message.variants.find(
@@ -63,14 +75,11 @@ export function buildChatStats(messages: Message[]): ChatStats {
   }
 
   const activeDays = [...dayCounts.entries()]
-    .map(([dayKey, count]) => ({ dayKey, count }))
-    .sort((a, b) => b.count - a.count);
-
-  const first = ordered[0];
-  const last = ordered[ordered.length - 1];
+    .sort((a, b) => b[1].count - a[1].count || a[1].firstAt - b[1].firstAt)
+    .map(([dayKey, { count }]) => ({ dayKey, count }));
 
   return {
-    total: ordered.length,
+    total: messages.length,
     userCount,
     assistantCount,
     systemCount,
@@ -80,7 +89,7 @@ export function buildChatStats(messages: Message[]): ChatStats {
     avgLatencyMs:
       latencyCount > 0 ? Math.round(latencySum / latencyCount) : null,
     activeDays,
-    firstMessageAt: first?.createdAt ?? null,
-    lastMessageAt: last?.createdAt ?? null,
+    firstMessageAt,
+    lastMessageAt,
   };
 }

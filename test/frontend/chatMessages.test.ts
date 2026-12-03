@@ -84,3 +84,19 @@ test('messages are grouped once and looked up without rescanning all chats', () 
     ['b-1'],
   );
 });
+
+test('grouping can skip messages outside the requested chat scope', () => {
+  const grouped = groupMessagesByChat(
+    [
+      message('a-1', 'chat-a'),
+      message('b-1', 'chat-b'),
+      message('a-2', 'chat-a'),
+    ],
+    new Set(['chat-a']),
+  );
+  assert.deepEqual(
+    grouped.get('chat-a')?.map((item) => item.id),
+    ['a-1', 'a-2'],
+  );
+  assert.equal(grouped.has('chat-b'), false);
+});

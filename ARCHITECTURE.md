@@ -12,13 +12,13 @@ The Rust backend keeps Tauri commands thin and separates infrastructure from dom
 
 1. `src-tauri/src/lib.rs` is the application composition root and the stable Tauri command boundary.
 2. `runtime.rs` owns shared state and generation cancellation; `generation_context.rs` owns AI-context preparation, resolves per-chat module overrides and emits a per-response composition report (context sections, truncation steps, active modules) that is persisted on the produced message variant; `generation_modules.rs` contains pure context/repetition transformations.
-3. `db.rs` coordinates persistence, while `db/galaxy.rs`, `db/settings.rs` (settings, usage history, budgets, snippets, budget-status aggregation over UTC-aligned periods), `db/ai_memory.rs`, `db/health.rs` (integrity reports and safe repairs) and `db/revisions.rs` (bounded edit history with undoable restores, tuning-hint queries over rated variants) own focused storage domains.
+3. `db.rs` coordinates persistence, while `db/galaxy.rs`, `db/settings.rs` (settings, usage writes and history, budgets, snippets, indexed budget-status aggregation over half-open UTC periods), `db/ai_memory.rs`, `db/health.rs` (integrity reports and safe repairs) and `db/revisions.rs` (bounded edit history with undoable restores, tuning-hint queries over rated variants) own focused storage domains.
 4. `provider_client.rs` owns provider operations: `complete_streaming` consumes SSE (OpenAI-compatible) and ndjson (Ollama) payloads incrementally with a `StreamChunkParser`, falls back to buffered parsing when a provider ignores `stream`, and honours cancellation by returning partial text; endpoint policy and retry/rate-limit transport (including the raw-response variant used by streaming) live in dedicated submodules. `stream_with_fallback` in `lib.rs` walks a per-chat provider chain (primary plus ordered fallbacks from `ChatGenerationSettings.fallbackProviderIds`) while no text has been streamed, and the response report records the provider that actually served the reply.
 5. `provider_support.rs`, `app_settings.rs` and `prompt_preview.rs` contain testable validation and transformation rules without Tauri state. `prompt_builder.rs` is the single source of truth for deterministic prompt sections and token-economy filtering.
 
 ## Conventions
 
-- Keep business transformations pure and test them directly. Components and controllers should coordinate them rather than duplicate them.
+- Keep business transformations pure and test them directly. Components and controllers should coordinate them rather than duplicate them. `chatState.ts` owns snapshot reconciliation and streamed text updates; the app controller supplies IPC events and timestamps. Collection counts and message grouping belong in the chat domain, not in UI components.
 - Browser APIs with optional availability, such as local storage and clipboard access, live behind adapters.
 - Convert unknown errors with `errorMessage`; backend errors remain structured and are localized at the backend boundary.
 - Static navigation, prompt and galaxy catalogs store typed translation keys. Do not call the global i18n instance from configuration objects.
