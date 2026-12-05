@@ -330,7 +330,7 @@ test('providers accept multiple protected API keys with temporary rate-limit rot
   assert.match(editor, /const secret = await onReadSecrets\(provider\.id\)/);
   assert.match(
     editor,
-    /if \(epoch\.isCurrent\(ticket\)\) setTokenState\(secret\)/,
+    /if \(epoch\.isSession\(ticket\) && !tokenEdited\.current\)\s+setTokenState\(secret\)/,
   );
   assert.match(editor, /loadingCredentials/);
   assert.match(telescope, /onExportSecrets\(\[providerId\]\)/);

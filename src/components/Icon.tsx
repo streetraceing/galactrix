@@ -36,6 +36,7 @@ export type IconName =
   | 'clear'
   | 'back'
   | 'info'
+  | 'alert'
   | 'branch'
   | 'memory'
   | 'sidebar'
@@ -375,6 +376,12 @@ function createIconPaths(): Record<IconName, ReactNode> {
       <>
         <rect x="3" y="4" width="7.5" height="16" rx="1.5" />
         <rect x="13.5" y="4" width="7.5" height="16" rx="1.5" />
+      </>
+    ),
+    alert: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5m0 4h.01" />
       </>
     ),
     info: (

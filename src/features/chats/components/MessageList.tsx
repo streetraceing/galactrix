@@ -109,6 +109,11 @@ type MessageActionProps = {
 
 type VariantDirection = 'next' | 'previous';
 
+export type MessageScrollRequest = {
+  id: number;
+  mode: 'smooth' | 'follow';
+};
+
 export type MessageResponseActionRequest = {
   id: number;
   chatId: string;
@@ -1111,6 +1116,7 @@ function MessageListComponent({
   viewportHeight,
   clearSelectionRequest,
   responseActionRequest,
+  findRequest,
   onGenerationComplete,
   onSelectionActiveChange,
   readOnly,
@@ -1145,10 +1151,11 @@ function MessageListComponent({
   providersAvailable: boolean;
   wide: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
-  scrollToBottomRequest: number;
+  scrollToBottomRequest: MessageScrollRequest | null;
   viewportHeight: number;
   clearSelectionRequest: number;
   responseActionRequest: MessageResponseActionRequest | null;
+  findRequest: { chatId: string; id: number } | null;
   onGenerationComplete: () => void;
   onSelectionActiveChange: (active: boolean) => void;
   readOnly: boolean;
@@ -1191,6 +1198,7 @@ function MessageListComponent({
     null,
   );
   const [findOpen, setFindOpen] = useState(false);
+  const handledFindRequestRef = useRef(0);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
   const [findFlashId, setFindFlashId] = useState<string | null>(null);
@@ -2025,14 +2033,6 @@ function MessageListComponent({
     }, SCROLL_TO_BOTTOM_RELEASE_MS);
   }, [finishScrollToBottom, scrollRef, updateScrollToBottomVisibility]);
 
-  useLayoutEffect(() => {
-    if (previousScrollToBottomRequestRef.current === scrollToBottomRequest) {
-      return;
-    }
-    previousScrollToBottomRequestRef.current = scrollToBottomRequest;
-    if (viewActive) scrollToBottom();
-  }, [scrollToBottom, scrollToBottomRequest, viewActive]);
-
   const syncVirtualWindow = useCallback(() => {
     if (!virtualizationEnabled) return;
     const scroller = scrollRef.current;
@@ -2063,6 +2063,41 @@ function MessageListComponent({
     virtualOverscan,
     virtualizationEnabled,
   ]);
+
+  const followLatestResponse = useCallback(() => {
+    if (!viewActive) return;
+    finishScrollToBottom();
+    pendingMeasurementAnchorRef.current = null;
+    isUserScrollingRef.current = false;
+    userScrollIntentRef.current = false;
+    if (userScrollIdleTimerRef.current != null) {
+      window.clearTimeout(userScrollIdleTimerRef.current);
+      userScrollIdleTimerRef.current = null;
+    }
+    pinScrollerToBottom();
+    syncVirtualWindow();
+    setShowScrollToBottom(false);
+    lockScrollerToBottomDuringLayout();
+  }, [
+    finishScrollToBottom,
+    lockScrollerToBottomDuringLayout,
+    pinScrollerToBottom,
+    syncVirtualWindow,
+    viewActive,
+  ]);
+
+  useLayoutEffect(() => {
+    if (previousScrollToBottomRequestRef.current === scrollToBottomRequest) {
+      return;
+    }
+    previousScrollToBottomRequestRef.current = scrollToBottomRequest;
+    if (!viewActive || !scrollToBottomRequest) return;
+    if (scrollToBottomRequest.mode === 'follow') {
+      followLatestResponse();
+    } else {
+      scrollToBottom();
+    }
+  }, [followLatestResponse, scrollToBottom, scrollToBottomRequest, viewActive]);
 
   const scheduleVirtualWindowSync = useCallback(() => {
     if (virtualScrollFrameRef.current != null) return;
@@ -2610,6 +2645,7 @@ function MessageListComponent({
     ) => {
       if (messageGenerationRef.current) return;
       messageGenerationRef.current = messageId;
+      if (messageId === lastMessage?.id) followLatestResponse();
       setMessageGeneration({ messageId, mode });
       setVariantDirections((current) => ({
         ...current,
@@ -2625,7 +2661,7 @@ function MessageListComponent({
         }
       }
     },
-    [onGenerationComplete],
+    [followLatestResponse, lastMessage?.id, onGenerationComplete],
   );
 
   const regenerate = useCallback(
@@ -2831,6 +2867,31 @@ function MessageListComponent({
     }
   }, []);
 
+  useEffect(() => {
+    closeFind();
+  }, [chatId, viewActive, closeFind]);
+
+  useEffect(() => {
+    if (
+      !viewActive ||
+      findRequest?.chatId !== chatId ||
+      findRequest.id === handledFindRequestRef.current
+    )
+      return;
+    handledFindRequestRef.current = findRequest.id;
+    setFindOpen(true);
+  }, [chatId, findRequest, viewActive]);
+
+  useMobileBackEntry(isMobile && viewActive && findOpen, closeFind);
+
+  useEffect(
+    () => () => {
+      if (findFlashTimeoutRef.current != null)
+        window.clearTimeout(findFlashTimeoutRef.current);
+    },
+    [],
+  );
+
   // Apply a deferred jump once the virtual window has mounted its target row.
   useLayoutEffect(() => {
     const pending = pendingFindJumpRef.current;
@@ -3035,9 +3096,9 @@ function MessageListComponent({
                   const inspect = () => setInspectMessageId(message.id);
                   const compare = () => setCompareMessageId(message.id);
                   const regenerateWith = (instruction: string) =>
-                    onRegenerateWith(message.id, instruction).catch(
-                      reportError,
-                    );
+                    runMessageGeneration(message.id, 'regenerate', (id) =>
+                      onRegenerateWith(id, instruction),
+                    ).catch(reportError);
                   const revisions = () => setRevisionsMessageId(message.id);
                   const translate = () => setTranslateMessageId(message.id);
                   const isGenerating =
@@ -3351,28 +3412,17 @@ function MessageListComponent({
             <Icon name="chevron-left" className="size-5 -rotate-90" />
           </Button>
         ) : null}
-        {/* Searching is read-only, so it stays available in archived chats. */}
-        <Button
-          isIconOnly
-          size="sm"
-          variant={findOpen ? 'primary' : 'secondary'}
-          className={`absolute bottom-3 right-[4.25rem] z-20 size-11 min-w-11 rounded-full bg-overlay/95 shadow-overlay backdrop-blur-xl sm:bottom-4 sm:right-[4.75rem] ${
-            findOpen ? 'motion-floating-enter' : ''
-          }`}
-          aria-label={t('messageList.findInChat')}
-          onPress={() => (findOpen ? closeFind() : setFindOpen(true))}
-        >
-          <Icon name="search" className="size-4" />
-        </Button>
         {findOpen ? (
           <div
             role="search"
             className="motion-floating-enter absolute left-1/2 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2"
           >
-            <div className="flex items-center gap-2 rounded-2xl border border-separator bg-overlay/95 p-2 shadow-overlay backdrop-blur-xl">
+            <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-2xl border border-separator bg-overlay p-2 shadow-overlay sm:flex-nowrap">
               <Input
                 aria-label={t('messageList.findInChat')}
                 autoComplete="off"
+                autoFocus
+                className="min-w-0 flex-1 basis-full sm:basis-0"
                 fullWidth
                 variant="secondary"
                 value={findQuery}
@@ -3406,7 +3456,7 @@ function MessageListComponent({
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                className="size-8 min-w-8 shrink-0"
+                className="size-10 min-w-10 shrink-0"
                 aria-label={t('messageList.findPrevious')}
                 isDisabled={findMatches.length === 0}
                 onPress={() => goToFindMatch(findIndex - 1)}
@@ -3417,7 +3467,7 @@ function MessageListComponent({
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                className="size-8 min-w-8 shrink-0"
+                className="size-10 min-w-10 shrink-0"
                 aria-label={t('messageList.findNext')}
                 isDisabled={findMatches.length === 0}
                 onPress={() => goToFindMatch(findIndex + 1)}
@@ -3428,7 +3478,7 @@ function MessageListComponent({
                 isIconOnly
                 size="sm"
                 variant="ghost"
-                className="size-8 min-w-8 shrink-0"
+                className="size-10 min-w-10 shrink-0"
                 aria-label={t('messageList.findClose')}
                 onPress={closeFind}
               >

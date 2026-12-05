@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '../../i18n/toast';
 import { errorMessage } from '../../lib/errors';
@@ -13,6 +13,12 @@ import { parseProviderOptions } from './providerOptions';
 import { providerCatalog } from './catalog';
 import { defaultProviderInput, providerToInput } from './providerHelpers';
 import { createEditorEpoch } from './editorEpoch';
+import {
+  canDiscoverModels,
+  createModelDiscoveryRequests,
+  MODEL_DISCOVERY_DELAY_MS,
+  modelDiscoveryKey,
+} from './modelDiscovery';
 
 export function useProviderEditor({
   onFetchModels,
@@ -33,12 +39,15 @@ export function useProviderEditor({
 }) {
   const { t } = useTranslation('telescope');
   const epoch = useRef(createEditorEpoch()).current;
+  const modelRequests = useRef(createModelDiscoveryRequests()).current;
+  const modelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tokenEdited = useRef(false);
   useEffect(
     () => () => {
       epoch.begin();
+      modelRequests.begin();
     },
-    [epoch],
+    [epoch, modelRequests],
   );
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
@@ -60,7 +69,20 @@ export function useProviderEditor({
     [form.kind],
   );
 
+  const cancelModelTimer = () => {
+    if (modelTimer.current !== null) clearTimeout(modelTimer.current);
+    modelTimer.current = null;
+  };
+  const invalidateModels = () => {
+    modelRequests.invalidate();
+    cancelModelTimer();
+    setModels([]);
+    setLatency(null);
+    setLoadingModels(false);
+  };
   const resetTransient = () => {
+    modelRequests.begin();
+    cancelModelTimer();
     tokenEdited.current = false;
     setTokenState('');
     setModels([]);
@@ -75,9 +97,7 @@ export function useProviderEditor({
   const invalidateEdits = () => {
     epoch.edit();
     setEmbeddingProbe(null);
-    setLatency(null);
     setError('');
-    setLoadingModels(false);
     setTestingEmbeddings(false);
   };
   const openCreate = () => {
@@ -99,7 +119,8 @@ export function useProviderEditor({
     setLoadingCredentials(true);
     try {
       const secret = await onReadSecrets(provider.id);
-      if (epoch.isCurrent(ticket)) setTokenState(secret);
+      if (epoch.isSession(ticket) && !tokenEdited.current)
+        setTokenState(secret);
     } catch (caught) {
       if (epoch.isCurrent(ticket)) setError(errorMessage(caught));
     } finally {
@@ -123,43 +144,91 @@ export function useProviderEditor({
     value: ProviderInput[K],
   ) => {
     invalidateEdits();
+    if (
+      modelDiscoveryKey(form, requestKey()) !==
+      modelDiscoveryKey({ ...form, [key]: value }, requestKey())
+    ) {
+      invalidateModels();
+    }
     setForm((current) => ({ ...current, [key]: value }));
   };
   const setToken = (value: string) => {
+    // Adding an empty key field is not a credential change.
+    if (value.trim() === token.trim()) {
+      setTokenState(value);
+      return;
+    }
     invalidateEdits();
+    invalidateModels();
     tokenEdited.current = true;
     setTokenState(value);
-    setModels([]);
   };
   // Undefined keeps stored credentials. An explicitly edited empty field deletes them.
   const requestKey = () => (tokenEdited.current ? token.trim() : undefined);
-  const loadModels = async () => {
+  const discoveryKey = modelDiscoveryKey(form, requestKey());
+  const discoveryReady = canDiscoverModels(form, requestKey(), catalog);
+  const loadModels = async (automatic = false) => {
+    cancelModelTimer();
     if (
-      loadingModels ||
+      !isOpen ||
+      step !== 2 ||
       loadingCredentials ||
       saving ||
-      !catalog.supportsAutomaticModels
+      !catalog.supportsAutomaticModels ||
+      (automatic && !discoveryReady)
     )
       return;
-    const ticket = epoch.snapshot();
+    const ticket = modelRequests.start(automatic);
+    if (!ticket) return;
     setLoadingModels(true);
     setError('');
     try {
       const result = await onFetchModels(form, requestKey());
-      if (!epoch.isCurrent(ticket)) return;
+      if (!modelRequests.isCurrent(ticket)) return;
       setModels(result.models);
       setLatency(result.latencyMs);
-      if (!form.model && result.models.length > 0)
-        setForm((current) => ({ ...current, model: result.models[0] }));
+      if (result.models.length > 0) {
+        setForm((current) =>
+          current.model.trim()
+            ? current
+            : { ...current, model: result.models[0] },
+        );
+      }
     } catch (caught) {
-      if (epoch.isCurrent(ticket)) {
-        setModels([]);
-        setLatency(null);
+      if (modelRequests.isCurrent(ticket)) {
         setError(errorMessage(caught));
       }
     } finally {
-      if (epoch.isCurrent(ticket)) setLoadingModels(false);
+      if (modelRequests.finish(ticket)) setLoadingModels(false);
     }
+  };
+  const autoLoadModels = useEffectEvent(() => void loadModels(true));
+  useEffect(() => {
+    if (
+      !isOpen ||
+      step !== 2 ||
+      loadingCredentials ||
+      saving ||
+      !discoveryReady
+    )
+      return;
+    const timer = setTimeout(() => {
+      modelTimer.current = null;
+      autoLoadModels();
+    }, MODEL_DISCOVERY_DELAY_MS);
+    modelTimer.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (modelTimer.current === timer) modelTimer.current = null;
+    };
+  }, [isOpen, step, loadingCredentials, saving, discoveryReady, discoveryKey]);
+  const changeStep = (next: 1 | 2) => {
+    if (next === 1) {
+      modelRequests.begin();
+      cancelModelTimer();
+      setLoadingModels(false);
+    }
+    setStep(next);
   };
   const testEmbeddings = async () => {
     if (
@@ -217,6 +286,9 @@ export function useProviderEditor({
       });
       setIsOpen(false);
       epoch.begin();
+      modelRequests.begin();
+      cancelModelTimer();
+      setLoadingModels(false);
       setSaving(false);
     } catch (caught) {
       if (epoch.isCurrent(ticket)) setError(errorMessage(caught));
@@ -239,13 +311,13 @@ export function useProviderEditor({
     latency,
     catalog,
     setToken,
-    setStep,
+    setStep: changeStep,
     patch,
     openCreate,
     openEdit,
     close,
     chooseKind,
-    loadModels,
+    loadModels: () => loadModels(),
     testEmbeddings,
     save,
   };

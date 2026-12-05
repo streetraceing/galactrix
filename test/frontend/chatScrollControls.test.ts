@@ -168,3 +168,40 @@ test('regeneration uses the same symmetric typing bubble as a new response', asy
     /className="flex h-5 min-w-12 items-center gap-1"/,
   );
 });
+
+test('regenerating the latest response restores bottom follow without moving historical responses', async () => {
+  const source = await readFile(messageListPath, 'utf8');
+  const follow = source.slice(
+    source.indexOf('const followLatestResponse ='),
+    source.indexOf('const scheduleVirtualWindowSync ='),
+  );
+  assert.match(follow, /userScrollIntentRef\.current = false/);
+  assert.match(follow, /pendingMeasurementAnchorRef\.current = null/);
+  assert.match(follow, /pinScrollerToBottom\(\);\s*syncVirtualWindow\(\);/);
+  assert.match(follow, /lockScrollerToBottomDuringLayout\(\)/);
+  assert.match(
+    source,
+    /if \(messageId === lastMessage\?\.id\) followLatestResponse\(\)/,
+  );
+});
+
+test('retrying the latest failed generation requests bottom follow instead of smooth navigation', async () => {
+  const [screen, list] = await Promise.all([
+    readFile(chatsScreenPath, 'utf8'),
+    readFile(messageListPath, 'utf8'),
+  ]);
+  const retry = screen.slice(
+    screen.indexOf('onRetry={'),
+    screen.indexOf('onDismiss={() =>', screen.indexOf('onRetry={')),
+  );
+  assert.match(
+    retry,
+    /generationRetryTarget\(\s*canvasFailure,\s*canvasMessages,\s*\) ===\s*canvasMessages\[canvasMessages\.length - 1\]\?\.id/,
+  );
+  assert.match(retry, /mode: 'follow'/);
+  assert.match(retry, /onRetryGenerationFailure\(canvasFailure\.id\)/);
+  assert.match(
+    list,
+    /if \(scrollToBottomRequest\.mode === 'follow'\) \{\s*followLatestResponse\(\);/,
+  );
+});

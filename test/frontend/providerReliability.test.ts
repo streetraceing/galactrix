@@ -47,7 +47,10 @@ test('closing and reopening invalidates every pending response', () => {
 test('editor guards asynchronous results and distinguishes cleared from untouched keys', () => {
   const s = read('src/features/telescope/useProviderEditor.ts');
   assert.match(s, /tokenEdited\.current \? token\.trim\(\) : undefined/);
-  assert.match(s, /if \(epoch\.isCurrent\(ticket\)\) setTokenState\(secret\)/);
+  assert.match(
+    s,
+    /if \(epoch\.isSession\(ticket\) && !tokenEdited\.current\)\s+setTokenState\(secret\)/,
+  );
   assert.match(
     s,
     /if \(epoch\.isCurrent\(ticket\)\) setEmbeddingProbe\(result\)/,

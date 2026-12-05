@@ -92,11 +92,16 @@ test('clicking the active chat requests a smooth scroll to the bottom', async ()
   assert.match(screen, /chatId === activeChat\?\.id && isChatOpen/);
   assert.match(
     screen,
-    /setScrollToBottomRequest\(\(current\) => current \+ 1\)/,
+    /setScrollToBottomRequest\(\(current\) => \(\{\s*id: \(current\?\.id \?\? 0\) \+ 1,\s*mode: 'smooth',\s*\}\)\)/,
   );
   assert.match(screen, /onSelect=\{selectChat\}/);
   assert.match(list, /previousScrollToBottomRequestRef/);
-  assert.match(list, /if \(viewActive\) scrollToBottom\(\)/);
+  assert.match(list, /if \(!viewActive \|\| !scrollToBottomRequest\) return/);
+  assert.match(
+    list,
+    /if \(scrollToBottomRequest\.mode === 'follow'\) \{\s*followLatestResponse\(\);\s*\} else \{\s*scrollToBottom\(\);\s*\}/,
+  );
+  assert.match(list, /behavior: smooth \? 'smooth' : 'auto'/);
 });
 
 test('printable keys focus the open chat composer without stealing shortcuts', async () => {

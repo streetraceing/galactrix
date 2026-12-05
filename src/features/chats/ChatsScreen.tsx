@@ -38,6 +38,7 @@ import { ConversationHeader } from './components/ConversationHeader';
 import {
   MessageList,
   type MessageResponseActionRequest,
+  type MessageScrollRequest,
 } from './components/MessageList';
 import type { ChatAction, ChatsScreenProps } from './types';
 import { draftKey } from './utils';
@@ -122,12 +123,17 @@ export function ChatsScreen({
     [archiveMode, chats],
   );
   const chatSelection = useContextSelection(archiveScopeIds);
-  const [scrollToBottomRequest, setScrollToBottomRequest] = useState(0);
+  const [scrollToBottomRequest, setScrollToBottomRequest] =
+    useState<MessageScrollRequest | null>(null);
   const [messageSelectionActive, setMessageSelectionActive] = useState(false);
   const [clearMessageSelectionRequest, setClearMessageSelectionRequest] =
     useState(0);
   const [responseActionRequest, setResponseActionRequest] =
     useState<MessageResponseActionRequest | null>(null);
+  const [findRequest, setFindRequest] = useState<{
+    chatId: string;
+    id: number;
+  } | null>(null);
   const [focusComposerRequest, setFocusComposerRequest] = useState(0);
   const [renameTarget, setRenameTarget] = useState<Chat | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -349,7 +355,10 @@ export function ChatsScreen({
   const selectChat = useCallback(
     (chatId: string) => {
       if (chatId === activeChat?.id && isChatOpen) {
-        setScrollToBottomRequest((current) => current + 1);
+        setScrollToBottomRequest((current) => ({
+          id: (current?.id ?? 0) + 1,
+          mode: 'smooth',
+        }));
         return;
       }
       onSelectChat(chatId);
@@ -618,6 +627,58 @@ export function ChatsScreen({
                   requestLatestResponseAction('regenerate')
                 }
                 onContinueLast={() => requestLatestResponseAction('continue')}
+                onFind={() =>
+                  setFindRequest((current) => ({
+                    chatId: activeChat.id,
+                    id: (current?.id ?? 0) + 1,
+                  }))
+                }
+                failureNotice={
+                  canvasFailure && canvasChat && onDismissGenerationFailure ? (
+                    <GenerationFailureNotice
+                      key={canvasFailure.id}
+                      failure={canvasFailure}
+                      canRetry={
+                        !canvasChat.archived &&
+                        !canvasGenerationActive &&
+                        Boolean(
+                          generationRetryTarget(canvasFailure, canvasMessages),
+                        )
+                      }
+                      onRetry={
+                        onRetryGenerationFailure
+                          ? () => {
+                              if (
+                                generationRetryTarget(
+                                  canvasFailure,
+                                  canvasMessages,
+                                ) ===
+                                canvasMessages[canvasMessages.length - 1]?.id
+                              ) {
+                                setScrollToBottomRequest((current) => ({
+                                  id: (current?.id ?? 0) + 1,
+                                  mode: 'follow',
+                                }));
+                              }
+                              return generationAction(() =>
+                                onRetryGenerationFailure(canvasFailure.id),
+                              );
+                            }
+                          : undefined
+                      }
+                      onDismiss={() =>
+                        onDismissGenerationFailure(canvasFailure.id)
+                      }
+                      onSettings={
+                        !canvasChat.archived
+                          ? () => setConfigTarget(canvasChat)
+                          : undefined
+                      }
+                      providerName={canvasProvider?.name}
+                      model={canvasProvider?.model}
+                    />
+                  ) : null
+                }
               />
               <div className="relative flex min-h-0 flex-1">
                 {canvasChat ? (
@@ -645,6 +706,7 @@ export function ChatsScreen({
                       viewportHeight={keyboardViewportHeight}
                       clearSelectionRequest={clearMessageSelectionRequest}
                       responseActionRequest={responseActionRequest}
+                      findRequest={findRequest}
                       onGenerationComplete={requestComposerFocusAfterGeneration}
                       onSelectionActiveChange={setMessageSelectionActive}
                       readOnly={canvasChat.archived}
@@ -674,35 +736,6 @@ export function ChatsScreen({
                   </div>
                 ) : null}
               </div>
-              {canvasFailure && canvasChat && onDismissGenerationFailure ? (
-                <GenerationFailureNotice
-                  key={canvasFailure.id}
-                  failure={canvasFailure}
-                  canRetry={
-                    !canvasChat.archived &&
-                    !canvasGenerationActive &&
-                    Boolean(
-                      generationRetryTarget(canvasFailure, canvasMessages),
-                    )
-                  }
-                  onRetry={
-                    onRetryGenerationFailure
-                      ? () =>
-                          generationAction(() =>
-                            onRetryGenerationFailure(canvasFailure.id),
-                          )
-                      : undefined
-                  }
-                  onDismiss={() => onDismissGenerationFailure(canvasFailure.id)}
-                  onSettings={
-                    !canvasChat.archived
-                      ? () => setConfigTarget(canvasChat)
-                      : undefined
-                  }
-                  providerName={canvasProvider?.name}
-                  model={canvasProvider?.model}
-                />
-              ) : null}
               {canvasChat ? (
                 <div className="shrink-0">
                   {canvasChat.archived ? (

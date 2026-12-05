@@ -63,3 +63,14 @@ test('the find bar lives in MessageList with navigation and flash highlight', as
   // Pure matcher is a separate module (testable without React).
   assert.match(findModule, /export function findMessageMatches/);
 });
+
+test('header search opens only for its active conversation', async () => {
+  const list = await read('src/features/chats/components/MessageList.tsx');
+  assert.match(list, /findRequest\?\.chatId !== chatId/);
+  assert.match(list, /findRequest\.id === handledFindRequestRef\.current/);
+  assert.match(list, /closeFind\(\);\s*\}, \[chatId, viewActive, closeFind\]/);
+  assert.match(
+    list,
+    /useMobileBackEntry\(isMobile && viewActive && findOpen, closeFind\)/,
+  );
+});

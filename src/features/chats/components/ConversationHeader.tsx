@@ -1,5 +1,5 @@
 import { Button, Chip, Popover } from '@heroui/react';
-import { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../components/Icon';
 import { AppAvatar } from '../../../components/ui/AppAvatar';
@@ -220,6 +220,8 @@ function ConversationHeaderComponent({
   responseActionsBusy,
   onRegenerateLast,
   onContinueLast,
+  onFind,
+  failureNotice,
 }: {
   chat: Chat;
   provider?: Provider;
@@ -233,6 +235,8 @@ function ConversationHeaderComponent({
   responseActionsBusy: boolean;
   onRegenerateLast: () => void;
   onContinueLast: () => void;
+  onFind: () => void;
+  failureNotice?: ReactNode;
 }) {
   const { t } = useTranslation('chats');
   const isMobile = isMobilePlatform();
@@ -299,7 +303,7 @@ function ConversationHeaderComponent({
     <>
       <header className="conversation-header">
         <div
-          className={`mx-auto flex min-w-0 items-center gap-2 ${
+          className={`mx-auto flex min-h-10 min-w-0 items-center gap-2 ${
             maximized ? 'max-w-5xl' : 'max-w-none'
           }`}
         >
@@ -318,7 +322,7 @@ function ConversationHeaderComponent({
           <AppAvatar
             src={galaxyItemAvatar(character)}
             name={character?.name ?? chat.title}
-            className="size-9"
+            className={`size-9 ${failureNotice ? 'max-[399px]:hidden' : 'max-[319px]:hidden'}`}
             square
           />
 
@@ -362,6 +366,16 @@ function ConversationHeaderComponent({
             </Popover>
           )}
 
+          {failureNotice}
+          <TooltipIconButton
+            label={t('messageList.findInChat')}
+            size="sm"
+            variant="ghost"
+            className="size-10 min-w-10 shrink-0"
+            onPress={onFind}
+          >
+            <Icon name="search" className="size-4" />
+          </TooltipIconButton>
           {chat.archived ? (
             <TooltipIconButton
               label={t('chatActions.unarchive')}

@@ -109,6 +109,9 @@ test('shared selection controls stay reachable on touch screens', () => {
 
 test('the find button is reachable in archived chats and search stays read-only', () => {
   const list = read('src/features/chats/components/MessageList.tsx');
+  const header = read('src/features/chats/components/ConversationHeader.tsx');
+  assert.match(header, /label=\{t\('messageList\.findInChat'\)\}/);
+  assert.match(header, /onPress=\{onFind\}/);
   // The find toggle is no longer hidden behind the read-only flag.
   assert.doesNotMatch(
     list,

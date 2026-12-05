@@ -240,7 +240,8 @@ test('failure UI reuses HeroUI and the shared modal, bounds long text and avoids
   assert.match(notice, /<UiModal/);
   assert.match(notice, /role="alert"/);
   assert.match(notice, /min-h-10/);
-  assert.match(notice, /flex-wrap/);
+  assert.match(notice, /<TooltipIconButton/);
+  assert.match(read('src/components/ui/UiModal.tsx'), /flex-row flex-wrap/);
   assert.match(notice, /max-h-\[40dvh\]/);
   assert.match(notice, /whitespace-pre-wrap wrap-anywhere/);
   assert.match(notice, /inFlight.current/);
@@ -251,5 +252,10 @@ test('failure UI reuses HeroUI and the shared modal, bounds long text and avoids
   );
   const chats = read('src/features/chats/ChatsScreen.tsx');
   assert.match(chats, /failure.chatId === canvasChat\?\.id/);
+  assert.match(chats, /failureNotice=\{[\s\S]*?<GenerationFailureNotice/);
+  assert.match(
+    read('src/features/chats/components/ConversationHeader.tsx'),
+    /\{failureNotice\}/,
+  );
   assert.match(chats, /!isReportedGenerationError\(error\)/);
 });
