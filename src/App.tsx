@@ -1,5 +1,5 @@
 import './App.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AppScreenRouter } from './app/AppScreenRouter';
 import { AppError } from './components/layout/AppError';
@@ -13,6 +13,11 @@ function App() {
   useEffect(() => {
     if (controller.activeTab !== 'chats') setChatMaximized(false);
   }, [controller.activeTab]);
+
+  // Publish the committed frame's phase to Android, including retry and timeout.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.startupPhase = controller.startupPhase;
+  }, [controller.startupPhase]);
 
   const frame = (children: ReactNode) => (
     <ApplicationFrame

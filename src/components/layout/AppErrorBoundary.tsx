@@ -16,6 +16,10 @@ export class AppErrorBoundary extends Component<
     return { error };
   }
 
+  componentDidCatch() {
+    document.documentElement.dataset.startupPhase = 'error';
+  }
+
   render() {
     const { error } = this.state;
     if (!error) return this.props.children;

@@ -1,4 +1,7 @@
 <resources>
     <string name="app_name">"Galactrix"</string>
     <string name="main_activity_title">"Galactrix"</string>
+    <string name="startup_recovery_title">App is not responding</string>
+    <string name="startup_recovery_message">Reload the interface? Saved conversations are kept, but unsaved input may be lost.</string>
+    <string name="startup_recovery_reload">Reload interface</string>
 </resources>

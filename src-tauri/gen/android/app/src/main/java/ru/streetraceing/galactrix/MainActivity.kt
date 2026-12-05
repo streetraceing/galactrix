@@ -5,12 +5,15 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.crates.keyring.Keyring
 
 class MainActivity : TauriActivity() {
+  private val startupRecovery = StartupRecovery(this)
+
   private external fun initializeRustlsPlatformVerifier(context: Context)
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +48,26 @@ class MainActivity : TauriActivity() {
       windowInsets
     }
     ViewCompat.requestApplyInsets(contentView)
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    startupRecovery.attach(webView)
+  }
+
+  override fun onResume() {
+    super.onResume()
+    startupRecovery.resume()
+  }
+
+  override fun onPause() {
+    startupRecovery.pause()
+    super.onPause()
+  }
+
+  override fun onDestroy() {
+    startupRecovery.destroy()
+    super.onDestroy()
   }
 
   private companion object {

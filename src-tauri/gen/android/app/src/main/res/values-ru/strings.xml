@@ -1,0 +1,5 @@
+<resources>
+    <string name="startup_recovery_title">Приложение не отвечает</string>
+    <string name="startup_recovery_message">Перезагрузить интерфейс? Сохранённые переписки останутся, но несохранённый текст может быть потерян.</string>
+    <string name="startup_recovery_reload">Перезагрузить интерфейс</string>
+</resources>

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  claimStartupReload,
   loadStartupData,
   retryStartupData,
   StartupTimeoutError,
@@ -118,7 +117,7 @@ test('boot accepts only its latest attempt, invalidates on unmount and uses exis
   );
   assert.match(
     boot,
-    /await retryStartupData\(\s*\(\) => loadStartupData\(listGenerationJobs, loadSnapshot\)/,
+    /await retryStartupData\(\s*\(\) =>\s*loadStartupData\(\s*listGenerationJobs,\s*loadSnapshot,\s*STARTUP_ATTEMPT_MS,\s*\{/,
   );
   assert.match(boot, /if \(request !== bootRequestRef.current\) return;/);
   assert.ok(
@@ -126,9 +125,13 @@ test('boot accepts only its latest attempt, invalidates on unmount and uses exis
       boot.indexOf('setSnapshot(data)'),
   );
   assert.match(controller, /bootRequestRef.current \+= 1/);
-  assert.match(controller, /visibilitychange/);
-  assert.match(controller, /pageshow/);
-  assert.match(controller, /state.phase !== 'ready'/);
+  assert.match(boot, /bootAbortRef.current\?\.abort\(\)/);
+  assert.match(boot, /signal: abort.signal/);
+  assert.doesNotMatch(controller, /addEventListener\('focus', resume\)/);
+  assert.match(
+    controller,
+    /if \(loading \|\| fatalError\) return;\s*saveChatNavigationState/,
+  );
   assert.match(controller, /provider === originalProviders.get\(provider.id\)/);
   assert.match(read('src/App.tsx'), /<AppError/);
 });
@@ -209,24 +212,154 @@ test('startup retries a failed read once and stops retrying obsolete requests', 
   assert.equal(attempts, 3);
 });
 
-test('automatic WebView reload is limited to one per session', () => {
-  const data = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      data.set(key, value);
+test('foreground wake expires a suspended read without waiting for its frozen timer', async () => {
+  const wakeTarget = new EventTarget();
+  const jobs = deferred<number[]>();
+  let now = 100;
+  let snapshots = 0;
+  const pending = loadStartupData(
+    () => jobs.promise,
+    async () => ++snapshots,
+    10_000,
+    { now: () => now, wakeTarget },
+  );
+  now += 60 * 60 * 1000;
+  wakeTarget.dispatchEvent(new Event('galactrix:resume'));
+  await assert.rejects(pending, StartupTimeoutError);
+  jobs.resolve([]);
+  await Promise.resolve();
+  assert.equal(snapshots, 0);
+});
+
+test('resume signals within the deadline do not restart healthy startup work', async () => {
+  const wakeTarget = new EventTarget();
+  let now = 0;
+  let reads = 0;
+  const jobs = deferred<number[]>();
+  const pending = loadStartupData(
+    () => {
+      reads++;
+      return jobs.promise;
     },
-  };
-  assert.equal(claimStartupReload(storage), true);
-  assert.equal(claimStartupReload(storage), false);
-  assert.equal(
-    claimStartupReload({
-      ...storage,
-      getItem: () => {
-        throw new Error('blocked');
-      },
-    }),
-    false,
+    async () => 'ready',
+    10_000,
+    { now: () => now, wakeTarget },
+  );
+  now = 500;
+  for (const event of [
+    'focus',
+    'pageshow',
+    'visibilitychange',
+    'galactrix:resume',
+  ])
+    wakeTarget.dispatchEvent(new Event(event));
+  jobs.resolve([1]);
+  assert.deepEqual(await pending, { jobs: [1], snapshot: 'ready' });
+  assert.equal(reads, 1);
+});
+
+test('aborting a superseded startup prevents a late second IPC and another retry', async () => {
+  const abort = new AbortController();
+  const jobs = deferred<number[]>();
+  let reads = 0;
+  let snapshots = 0;
+  const pending = retryStartupData(
+    () => {
+      reads++;
+      return loadStartupData(
+        () => jobs.promise,
+        async () => ++snapshots,
+        10_000,
+        { signal: abort.signal },
+      );
+    },
+    () => !abort.signal.aborted,
+  );
+  abort.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  jobs.resolve([]);
+  await Promise.resolve();
+  assert.equal(reads, 1);
+  assert.equal(snapshots, 0);
+});
+
+test('a suspended read retries once with a fresh deadline despite repeated foreground events', async () => {
+  const wakeTarget = new EventTarget();
+  let now = 0;
+  let reads = 0;
+  const first = deferred<number[]>();
+  const second = deferred<number[]>();
+  const started = deferred<void>();
+  const pending = retryStartupData(
+    () =>
+      loadStartupData(
+        () => {
+          if (++reads === 1) return first.promise;
+          started.resolve();
+          return second.promise;
+        },
+        async () => 'fresh',
+        10_000,
+        { now: () => now, wakeTarget },
+      ),
+    () => true,
+  );
+  now = 3_600_000;
+  wakeTarget.dispatchEvent(new Event('focus'));
+  await started.promise;
+  wakeTarget.dispatchEvent(new Event('pageshow'));
+  wakeTarget.dispatchEvent(new Event('galactrix:resume'));
+  first.resolve([1]);
+  second.resolve([2]);
+  assert.deepEqual(await pending, { jobs: [2], snapshot: 'fresh' });
+  assert.equal(reads, 2);
+});
+
+test('Android recovery is foreground-only, bounded and never auto-reloads a ready page', () => {
+  const root =
+    'src-tauri/gen/android/app/src/main/java/ru/streetraceing/galactrix/';
+  const activity = read(`${root}MainActivity.kt`);
+  const recovery = read(`${root}StartupRecovery.kt`);
+  assert.match(
+    activity,
+    /override fun onWebViewCreate\(webView: WebView\)[\s\S]*?super.onWebViewCreate\(webView\)[\s\S]*?startupRecovery.attach\(webView\)/,
+  );
+  assert.match(
+    activity,
+    /override fun onResume\(\)[\s\S]*?super.onResume\(\)[\s\S]*?startupRecovery.resume\(\)/,
+  );
+  assert.match(
+    activity,
+    /override fun onPause\(\)[\s\S]*?startupRecovery.pause\(\)/,
+  );
+  assert.match(
+    activity,
+    /override fun onDestroy\(\)[\s\S]*?startupRecovery.destroy\(\)/,
+  );
+  assert.match(recovery, /Handler\(Looper.getMainLooper\(\)\)/);
+  assert.match(recovery, /SystemClock.elapsedRealtime\(\)/);
+  assert.match(recovery, /foreground && ticket == epoch && webView === view/);
+  assert.match(recovery, /handler.removeCallbacksAndMessages\(null\)/);
+  assert.match(
+    recovery,
+    /if \(reloaded\) \{\s*showRecovery\(view, reason\)\s*return/,
+  );
+  assert.match(
+    recovery,
+    /"\\"ready\\"" -> \{[\s\S]*?reloaded = false\s*stopMonitoring\(\)/,
+  );
+  assert.match(recovery, /WebView probe did not complete/);
+  assert.doesNotMatch(
+    recovery,
+    /killProcess|clearCache|clearHistory|clearAllBrowsingData|sessionStorage/,
+  );
+  assert.match(
+    read('src/App.tsx'),
+    /useLayoutEffect\(\(\) => \{\s*document\.documentElement\.dataset\.startupPhase = controller\.startupPhase;\s*\}, \[controller\.startupPhase\]\)/,
+  );
+  assert.match(
+    read('src/components/layout/AppErrorBoundary.tsx'),
+    /componentDidCatch\(\) \{\s*document.documentElement.dataset.startupPhase = 'error'/,
   );
 });
 
@@ -236,8 +369,12 @@ test('boot skips StrictMode duplicate and native snapshot uses independent reade
     controller,
     /queueMicrotask\(\(\) => \{\s*if \(!disposed\) void boot\(\)/,
   );
-  assert.match(controller, /addEventListener\('focus', resume\)/);
-  assert.match(controller, /claimStartupReload\(window.sessionStorage\)/);
+  const startup = read('src/lib/startup.ts');
+  assert.match(
+    startup,
+    /'visibilitychange',\s*'pageshow',\s*'focus',\s*'galactrix:resume'/,
+  );
+  assert.match(startup, /removeEventListener\(event, onWake, true\)/);
   const rust = read('src-tauri/src/lib.rs');
   const snapshot = rust.slice(
     rust.indexOf('async fn get_app_snapshot'),
@@ -246,4 +383,18 @@ test('boot skips StrictMode duplicate and native snapshot uses independent reade
   assert.match(snapshot, /SQLITE_OPEN_READ_ONLY/);
   assert.match(snapshot, /unchecked_transaction\(\)/);
   assert.doesNotMatch(snapshot, /state\.database\.lock\(/);
+});
+
+test('startup phase follows the controller state and is published only by the view', () => {
+  const controller = read('src/app/useAppController.ts');
+  assert.doesNotMatch(controller, /document\.documentElement/);
+  assert.match(controller, /setLoading\(true\);\s*setStartupFailure\(null\)/);
+  assert.match(
+    controller,
+    /if \(request !== bootRequestRef.current\) return;\s*setStartupFailure\(\{\s*phase: error instanceof StartupTimeoutError \? 'timeout' : 'error'/,
+  );
+  assert.match(
+    controller,
+    /startupPhase: loading \? 'loading' : \(startupFailure\?\.phase \?\? 'ready'\)/,
+  );
 });

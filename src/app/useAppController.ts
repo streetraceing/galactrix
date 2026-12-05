@@ -58,12 +58,11 @@ import {
   upsertGalaxyItem,
 } from '../lib/backend';
 import {
-  claimStartupReload,
   loadStartupData,
   retryStartupData,
+  STARTUP_ATTEMPT_MS,
   StartupTimeoutError,
 } from '../lib/startup';
-import { isMobilePlatform } from '../lib/platform';
 import type {
   AppSettings,
   ChatConfigInput,
@@ -141,8 +140,12 @@ export function useAppController() {
   const [chatListRequest, setChatListRequest] = useState(0);
   const [loading, setLoading] = useState(true);
   const bootRequestRef = useRef(0);
-  const bootStateRef = useRef({ phase: 'loading', startedAt: Date.now() });
-  const [fatalError, setFatalError] = useState('');
+  const bootAbortRef = useRef<AbortController | null>(null);
+  const [startupFailure, setStartupFailure] = useState<{
+    phase: 'timeout' | 'error';
+    message: string;
+  } | null>(null);
+  const fatalError = startupFailure?.message ?? '';
   const [notice, setNotice] = useState('');
   const [generationJobs, setGenerationJobs] = useState<GenerationJob[]>([]);
   const [generationFailures, setGenerationFailures] = useState<
@@ -389,12 +392,20 @@ export function useAppController() {
 
   const boot = useCallback(async () => {
     const request = ++bootRequestRef.current;
-    bootStateRef.current = { phase: 'loading', startedAt: Date.now() };
+    bootAbortRef.current?.abort();
+    const abort = new AbortController();
+    bootAbortRef.current = abort;
     setLoading(true);
-    setFatalError('');
+    setStartupFailure(null);
     try {
       const { jobs, snapshot: data } = await retryStartupData(
-        () => loadStartupData(listGenerationJobs, loadSnapshot),
+        () =>
+          loadStartupData(
+            listGenerationJobs,
+            loadSnapshot,
+            STARTUP_ATTEMPT_MS,
+            { signal: abort.signal },
+          ),
         () => request === bootRequestRef.current,
       );
       if (request !== bootRequestRef.current) return;
@@ -406,12 +417,6 @@ export function useAppController() {
       );
       if (data.chats.length === 0) setIsChatOpen(false);
       updateGenerationJobs(() => jobs);
-      bootStateRef.current.phase = 'ready';
-      try {
-        window.sessionStorage.removeItem('galactrix-startup-reload');
-      } catch {
-        // Storage is optional; the application is already ready.
-      }
       // Deferred and read-only: slow legacy keyring migration cannot gate the first frame.
       window.setTimeout(() => {
         if (request !== bootRequestRef.current) return;
@@ -441,27 +446,18 @@ export function useAppController() {
       }, 500);
     } catch (error) {
       if (request !== bootRequestRef.current) return;
-      bootStateRef.current.phase = 'error';
-      if (
-        error instanceof StartupTimeoutError &&
-        isMobilePlatform() &&
-        document.visibilityState !== 'hidden'
-      ) {
-        try {
-          if (claimStartupReload(window.sessionStorage)) {
-            window.location.reload();
-          }
-        } catch {
-          // Keep the manual retry UI if the WebView cannot reload.
-        }
-      }
-      setFatalError(
-        error instanceof StartupTimeoutError
-          ? i18next.t('errors.startupTimeout')
-          : errorMessage(error),
-      );
+      setStartupFailure({
+        phase: error instanceof StartupTimeoutError ? 'timeout' : 'error',
+        message:
+          error instanceof StartupTimeoutError
+            ? i18next.t('errors.startupTimeout')
+            : errorMessage(error) || i18next.t('errors.unknown'),
+      });
     } finally {
-      if (request === bootRequestRef.current) setLoading(false);
+      if (request === bootRequestRef.current) {
+        bootAbortRef.current = null;
+        setLoading(false);
+      }
     }
   }, [updateGenerationJobs]);
 
@@ -476,21 +472,10 @@ export function useAppController() {
     queueMicrotask(() => {
       if (!disposed) void boot();
     });
-    const resume = () => {
-      if (disposed || document.visibilityState === 'hidden') return;
-      const state = bootStateRef.current;
-      if (state.phase !== 'ready' && Date.now() - state.startedAt >= 30_000)
-        void boot();
-    };
-    document.addEventListener('visibilitychange', resume);
-    window.addEventListener('pageshow', resume);
-    window.addEventListener('focus', resume);
     return () => {
       disposed = true;
       bootRequestRef.current += 1;
-      document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('pageshow', resume);
-      window.removeEventListener('focus', resume);
+      bootAbortRef.current?.abort();
     };
   }, [boot]);
 
@@ -509,9 +494,9 @@ export function useAppController() {
   }, [notice]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || fatalError) return;
     saveChatNavigationState(activeChatId, isChatOpen);
-  }, [activeChatId, isChatOpen, loading]);
+  }, [activeChatId, isChatOpen, loading, fatalError]);
 
   const haptic = useCallback(() => {
     if (snapshot.settings.haptics && 'vibrate' in navigator)
@@ -1418,6 +1403,7 @@ export function useAppController() {
     chatListRequest,
     loading,
     fatalError,
+    startupPhase: loading ? 'loading' : (startupFailure?.phase ?? 'ready'),
     notice,
     generationJobs,
     generationFailures,
