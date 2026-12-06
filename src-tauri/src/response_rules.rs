@@ -121,7 +121,7 @@ fn normalize_punctuation(content: &str, settings: &crate::models::ResponseCleanu
                 while chars.peek() == Some(&'`') { chars.next(); run += 1; }
                 if inline_ticks == 0 { inline_ticks = run; }
                 else if inline_ticks == run { inline_ticks = 0; }
-                result.extend(std::iter::repeat('`').take(run));
+                result.extend(std::iter::repeat_n('`', run));
             } else if inline_ticks == 0 && settings.normalize_quotes && matches!(c, '«' | '»' | '“' | '”' | '„' | '‟' | '＂') {
                 result.push('"');
             } else if inline_ticks == 0 && settings.normalize_dashes && matches!(c, '—' | '–' | '―') {
