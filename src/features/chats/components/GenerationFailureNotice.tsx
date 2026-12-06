@@ -15,6 +15,8 @@ import { errorMessage } from '../../../lib/errors';
 
 export function GenerationFailureNotice({
   failure,
+  showPreview,
+  onClosePreview,
   canRetry,
   onRetry,
   onDismiss,
@@ -23,6 +25,8 @@ export function GenerationFailureNotice({
   model,
 }: {
   failure: GenerationFailure;
+  showPreview?: boolean;
+  onClosePreview?: () => void;
   canRetry: boolean;
   onRetry?: () => Promise<void>;
   onDismiss: () => void;
@@ -75,10 +79,46 @@ export function GenerationFailureNotice({
         variant="ghost"
         size="sm"
         className="size-10 min-w-10 shrink-0 text-danger"
-        onPress={() => setDetailsOpen(true)}
+        onPress={() => {
+          onClosePreview?.();
+          setDetailsOpen(true);
+        }}
       >
         <Icon name="alert" className="size-5" />
       </TooltipIconButton>
+      {showPreview ? (
+        <div className="absolute inset-x-3 top-full z-30 mx-auto flex max-w-md items-start gap-1 rounded-xl border border-danger/30 bg-background p-2 shadow-lg">
+          <button
+            type="button"
+            className="flex min-h-10 min-w-0 flex-1 items-start gap-2 rounded-lg p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            onClick={() => {
+              onClosePreview?.();
+              setDetailsOpen(true);
+            }}
+          >
+            <Icon name="alert" className="mt-0.5 size-4 shrink-0 text-danger" />
+            <span className="min-w-0 flex-1">
+              <strong className="block wrap-anywhere text-sm text-danger">
+                {t(`generationFailure.${failure.kind}.title`)}
+              </strong>
+              <span className="line-clamp-2 text-xs text-muted wrap-anywhere">
+                {sanitizeGenerationDetail(failure.details)
+                  .replace(/\s+/g, ' ')
+                  .slice(0, 180) || t(`generationFailure.${failure.kind}.hint`)}
+              </span>
+            </span>
+          </button>
+          <TooltipIconButton
+            label={t('generationFailure.dismiss')}
+            variant="ghost"
+            size="sm"
+            className="size-10 shrink-0"
+            onPress={() => onClosePreview?.()}
+          >
+            <Icon name="close" className="size-4" />
+          </TooltipIconButton>
+        </div>
+      ) : null}
       <UiModal
         isOpen={detailsOpen}
         onOpenChange={setDetailsOpen}

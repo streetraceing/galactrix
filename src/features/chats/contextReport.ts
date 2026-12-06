@@ -26,6 +26,8 @@ export const INSPECTOR_TRUNCATION_KEYS: Record<string, ChatsKey> = {
 
 export const INSPECTOR_CLEANUP_KEYS: Record<string, ChatsKey> = {
   collapseBlankLines: 'inspector.cleanup.collapseBlankLines',
+  normalizeQuotes: 'inspector.cleanup.normalizeQuotes',
+  normalizeDashes: 'inspector.cleanup.normalizeDashes',
   removeDuplicatedTail: 'inspector.cleanup.removeDuplicatedTail',
 };
 

@@ -1,4 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import {
+  cachedProviderFavicon,
+  subscribeProviderFavicons,
+} from '../../lib/providerFavicon';
+import { providerFaviconDomain } from '../../lib/providerFaviconDomain';
 import type { ProviderKind } from '../../types';
 
 const providerLogos: Partial<Record<ProviderKind, string>> = {
@@ -18,15 +23,25 @@ const providerLogos: Partial<Record<ProviderKind, string>> = {
 export function ProviderLogo({
   kind,
   name,
+  baseUrl,
+  useFavicon = false,
   className = 'size-11',
   padding = true,
 }: {
   kind: ProviderKind;
   name: string;
+  baseUrl?: string;
+  useFavicon?: boolean;
   className?: string;
   padding?: boolean;
 }) {
-  const logoUrl = providerLogos[kind];
+  const domain = useFavicon ? providerFaviconDomain(kind, baseUrl) : undefined;
+  const favicon = useSyncExternalStore(subscribeProviderFavicons, () =>
+    cachedProviderFavicon(domain),
+  );
+  const [failedFavicon, setFailedFavicon] = useState<string>();
+  const logoUrl =
+    favicon && favicon !== failedFavicon ? favicon : providerLogos[kind];
   const [failed, setFailed] = useState(false);
 
   useEffect(() => setFailed(false), [logoUrl]);
@@ -42,7 +57,9 @@ export function ProviderLogo({
           className="size-full object-contain"
           loading="lazy"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={() =>
+            logoUrl === favicon ? setFailedFavicon(favicon) : setFailed(true)
+          }
         />
       ) : (
         name.slice(0, 2).toLocaleUpperCase('ru-RU')

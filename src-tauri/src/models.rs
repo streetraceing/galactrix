@@ -121,6 +121,8 @@ pub struct PromptConfig {
     pub response_length: String,
     #[serde(default)]
     pub set_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_style_ids: Vec<String>,
     #[serde(default)]
     pub preset_ids: Vec<String>,
     #[serde(default)]
@@ -135,6 +137,7 @@ impl Default for PromptConfig {
             recent_message_limit: default_recent_message_limit(),
             response_length: default_response_length(),
             set_ids: Vec::new(),
+            additional_style_ids: Vec::new(),
             preset_ids: Vec::new(),
             context_priorities: PromptContextPriorities::default(),
             custom_blocks: Vec::new(),
@@ -804,6 +807,10 @@ pub struct ResponseCleanupSettings {
     pub collapse_blank_lines: bool,
     #[serde(default = "default_true")]
     pub remove_duplicated_tail: bool,
+    #[serde(default)]
+    pub normalize_quotes: bool,
+    #[serde(default)]
+    pub normalize_dashes: bool,
 }
 
 impl Default for ResponseCleanupSettings {
@@ -812,6 +819,8 @@ impl Default for ResponseCleanupSettings {
             enabled: false,
             collapse_blank_lines: true,
             remove_duplicated_tail: true,
+            normalize_quotes: false,
+            normalize_dashes: false,
         }
     }
 }
@@ -899,7 +908,18 @@ impl Default for AppSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ProviderUsage {
+    pub provider_id: Option<String>,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub requests: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UsagePoint {
+    #[serde(default)]
+    pub by_provider: Vec<ProviderUsage>,
     pub day: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
@@ -1074,6 +1094,7 @@ pub struct ChatPromptContext {
     pub universe: Option<GalaxyItem>,
     pub worldbooks: Vec<GalaxyItem>,
     pub character_style: Option<GalaxyItem>,
+    pub additional_styles: Vec<GalaxyItem>,
     pub prompt_sets: Vec<GalaxyItem>,
     pub prompt_config: PromptConfig,
 }
@@ -1089,6 +1110,8 @@ pub struct PromptPreviewInput {
     #[serde(default)]
     pub worldbooks: Vec<GalaxyItemInput>,
     pub character_style: Option<GalaxyItemInput>,
+    #[serde(default)]
+    pub additional_styles: Vec<GalaxyItemInput>,
     #[serde(default)]
     pub prompt_sets: Vec<GalaxyItemInput>,
     #[serde(default)]

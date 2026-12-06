@@ -95,7 +95,9 @@ export function activePromptSources(
 ): Array<keyof PromptContextPriorities> {
   return [
     ...(config.personaId ? (['persona'] as const) : []),
-    ...(config.characterId || config.styleItemId
+    ...(config.characterId ||
+    config.styleItemId ||
+    config.promptConfig.additionalStyleIds?.length
       ? (['character'] as const)
       : []),
     ...(config.universeId ? (['universe'] as const) : []),
@@ -117,6 +119,33 @@ export function inheritedPromptSetIds(
   return character
     ? [...((character.data as CharacterData).promptSetIds ?? [])]
     : [];
+}
+
+export function orderedStyleIds(
+  primary?: string,
+  additional: readonly string[] = [],
+) {
+  return [
+    ...new Set(
+      [primary, ...additional].filter((id): id is string => Boolean(id)),
+    ),
+  ];
+}
+
+export function effectiveStyleItemIds(
+  config: Pick<ChatConfigInput, 'characterId' | 'styleItemId' | 'promptConfig'>,
+  galaxyItems: GalaxyItem[],
+) {
+  const direct = orderedStyleIds(
+    config.styleItemId,
+    config.promptConfig.additionalStyleIds,
+  );
+  if (direct.length) return direct;
+  const character = galaxyItems.find(
+    (item) => item.kind === 'character' && item.id === config.characterId,
+  );
+  const data = character?.data as CharacterData | undefined;
+  return orderedStyleIds(data?.styleItemId, data?.additionalStyleIds);
 }
 
 export function effectiveStyleItemId(

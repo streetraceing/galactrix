@@ -10,6 +10,7 @@ mod models;
 mod prompt_builder;
 mod prompt_preview;
 mod provider_client;
+mod provider_favicon;
 mod provider_support;
 mod response_rules;
 mod runtime;
@@ -1444,6 +1445,7 @@ pub fn run() {
             import_galaxy_items,
             delete_galaxy_item,
             fetch_provider_models,
+            provider_favicon::fetch_provider_favicon,
             test_provider_embeddings,
             save_provider,
             export_provider_secrets,

@@ -208,18 +208,32 @@ pub(crate) fn replace_with_backup(
         if point.input_tokens == 0 && point.output_tokens == 0 && point.requests == 0 {
             continue;
         }
-        connection.execute(
-            r#"INSERT INTO usage_events (
-                    id, provider_id, model, input_tokens, output_tokens, request_count, created_at
-               ) VALUES (?1, NULL, 'restored-backup', ?2, ?3, ?4, ?5)"#,
-            params![
-                format!("backup-usage-{}", point.day),
-                point.input_tokens,
-                point.output_tokens,
-                point.requests,
-                point.day.saturating_mul(86_400).saturating_add(43_200),
-            ],
-        )?;
+        let legacy = [crate::models::ProviderUsage {
+            provider_id: None,
+            input_tokens: point.input_tokens,
+            output_tokens: point.output_tokens,
+            requests: point.requests,
+        }];
+        let entries = if point.by_provider.is_empty() {
+            &legacy[..]
+        } else {
+            &point.by_provider[..]
+        };
+        for (index, entry) in entries.iter().enumerate() {
+            connection.execute(
+                r#"INSERT INTO usage_events (
+                        id, provider_id, model, input_tokens, output_tokens, request_count, created_at
+                   ) VALUES (?1, ?2, 'restored-backup', ?3, ?4, ?5, ?6)"#,
+                params![
+                    format!("backup-usage-{}-{}", point.day, index),
+                    entry.provider_id,
+                    entry.input_tokens,
+                    entry.output_tokens,
+                    entry.requests,
+                    point.day.saturating_mul(86_400).saturating_add(43_200),
+                ],
+            )?;
+        }
     }
 
     let provider_ids = data
@@ -275,6 +289,9 @@ fn validate_structure(data: &AppBackupData) -> CommandResult<()> {
         validate_typed_galaxy(chat.persona_id.as_deref(), &galaxy_kinds, "persona")?;
         validate_typed_galaxy(chat.character_id.as_deref(), &galaxy_kinds, "character")?;
         validate_typed_galaxy(chat.style_item_id.as_deref(), &galaxy_kinds, "style")?;
+        for id in &chat.prompt_config.additional_style_ids {
+            validate_typed_galaxy(Some(id), &galaxy_kinds, "style")?;
+        }
         validate_typed_galaxy(chat.universe_id.as_deref(), &galaxy_kinds, "universe")?;
         for id in &chat.worldbook_ids {
             validate_typed_galaxy(Some(id), &galaxy_kinds, "worldbook")?;
@@ -385,14 +402,35 @@ fn validate_structure(data: &AppBackupData) -> CommandResult<()> {
         }
     }
 
+    let mut usage_days = HashSet::new();
     for point in &data.usage {
-        if point.day < 0
+        if !usage_days.insert(point.day) || point.day < 0
             || point.input_tokens < 0
             || point.output_tokens < 0
             || point.requests < 0
-            || point.tokens != point.input_tokens + point.output_tokens
+            || point.input_tokens.checked_add(point.output_tokens) != Some(point.tokens)
         {
             return Err(CommandError::new(keys::BACKUP_INVALID));
+        }
+        if !point.by_provider.is_empty() {
+            let mut seen = HashSet::new();
+            let mut totals = (0_i64, 0_i64, 0_i64);
+            for entry in &point.by_provider {
+                if !seen.insert(entry.provider_id.as_deref())
+                    || entry.provider_id.as_deref().is_some_and(|id| !provider_ids.contains(id))
+                    || entry.input_tokens < 0 || entry.output_tokens < 0 || entry.requests < 0
+                {
+                    return Err(CommandError::new(keys::BACKUP_INVALID));
+                }
+                totals = (
+                    totals.0.checked_add(entry.input_tokens).ok_or_else(|| CommandError::new(keys::BACKUP_INVALID))?,
+                    totals.1.checked_add(entry.output_tokens).ok_or_else(|| CommandError::new(keys::BACKUP_INVALID))?,
+                    totals.2.checked_add(entry.requests).ok_or_else(|| CommandError::new(keys::BACKUP_INVALID))?,
+                );
+            }
+            if totals != (point.input_tokens, point.output_tokens, point.requests) {
+                return Err(CommandError::new(keys::BACKUP_INVALID));
+            }
         }
     }
     Ok(())

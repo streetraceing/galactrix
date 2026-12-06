@@ -142,8 +142,14 @@ test('shared modal actions wrap as controls, not letters, including Galaxy edito
     /\.ui-modal-mobile-footer button svg \{[^}]*flex-shrink: 0/,
   );
   const galaxy = read('src/features/galaxies/components/GalaxyEditorModal.tsx');
-  assert.equal(
-    galaxy.match(/className="ui-modal-secondary-action"/g)?.length,
-    2,
+  const header = galaxy.slice(
+    galaxy.indexOf('headerActions={'),
+    galaxy.indexOf('footer={'),
+  );
+  assert.match(header, /toggleRevisions/);
+  assert.match(header, /toggleHints/);
+  assert.doesNotMatch(
+    galaxy.slice(galaxy.indexOf('footer={')),
+    /ui-modal-secondary-action/,
   );
 });

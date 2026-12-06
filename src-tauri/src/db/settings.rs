@@ -103,37 +103,40 @@ pub(crate) fn usage_history(connection: &Connection) -> CommandResult<Vec<UsageP
         .min(today);
 
     let mut statement = connection.prepare(
-        "SELECT created_at / ?1 AS usage_day,
+        "SELECT created_at / ?1 AS usage_day, provider_id,
                 COALESCE(SUM(input_tokens), 0),
                 COALESCE(SUM(output_tokens), 0),
                 COALESCE(SUM(request_count), 0)
          FROM usage_events
          WHERE created_at >= ?2
-         GROUP BY usage_day
-         ORDER BY usage_day",
+         GROUP BY usage_day, provider_id
+         ORDER BY usage_day, provider_id",
     )?;
-    let totals = statement
-        .query_map(params![DAY_SECONDS, first_day * DAY_SECONDS], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                (
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, i64>(2)?,
-                    row.get::<_, i64>(3)?,
-                ),
-            ))
-        })?
-        .collect::<Result<HashMap<_, _>, _>>()?;
-
+    let mut totals: HashMap<i64, Vec<crate::models::ProviderUsage>> = HashMap::new();
+    let rows = statement.query_map(params![DAY_SECONDS, first_day * DAY_SECONDS], |row| {
+        Ok((row.get::<_, i64>(0)?, crate::models::ProviderUsage {
+            provider_id: row.get(1)?,
+            input_tokens: row.get(2)?,
+            output_tokens: row.get(3)?,
+            requests: row.get(4)?,
+        }))
+    })?;
+    for row in rows {
+        let (day, point) = row?;
+        totals.entry(day).or_default().push(point);
+    }
     let mut points = Vec::with_capacity((today - first_day + 1) as usize);
     for day in first_day..=today {
-        let (input_tokens, output_tokens, requests) = totals.get(&day).copied().unwrap_or_default();
+        let by_provider = totals.remove(&day).unwrap_or_default();
+        let (input_tokens, output_tokens, requests) = by_provider.iter().fold(
+            (0, 0, 0), |(i, o, r), p| (i + p.input_tokens, o + p.output_tokens, r + p.requests));
         points.push(UsagePoint {
             day,
             input_tokens,
             output_tokens,
             tokens: input_tokens + output_tokens,
             requests,
+            by_provider,
         });
     }
     Ok(points)

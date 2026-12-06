@@ -7,6 +7,33 @@ export function usageValue(point: UsagePoint, metric: UsageMetric) {
   return metric === 'tokens' ? point.tokens : point.requests;
 }
 
+export function usageForProvider(
+  usage: readonly UsagePoint[],
+  providerId: string | null | undefined,
+): UsagePoint[] {
+  if (providerId === undefined) return [...usage];
+  return usage.map((point) => {
+    if (!point.byProvider?.length && providerId === null) return { ...point };
+    const matching =
+      point.byProvider?.filter(
+        (entry) => (entry.providerId ?? null) === providerId,
+      ) ?? [];
+    const totals = matching.reduce(
+      (sum, entry) => ({
+        inputTokens: sum.inputTokens + entry.inputTokens,
+        outputTokens: sum.outputTokens + entry.outputTokens,
+        requests: sum.requests + entry.requests,
+      }),
+      { inputTokens: 0, outputTokens: 0, requests: 0 },
+    );
+    return {
+      day: point.day,
+      ...totals,
+      tokens: totals.inputTokens + totals.outputTokens,
+    };
+  });
+}
+
 export function usageForRange(
   usage: readonly UsagePoint[],
   range: UsageRange,

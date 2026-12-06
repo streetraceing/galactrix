@@ -9,7 +9,7 @@ import type {
 } from '../../types';
 import { i18next } from '../../i18n';
 import { clonePromptConfig, defaultPromptConfig } from './promptConfig';
-import { effectiveStyleItemId } from './chatConfig';
+import { effectiveStyleItemIds, orderedStyleIds } from './chatConfig';
 import { effectiveChatModuleEnabled } from './chatModules';
 
 function asInput(item: GalaxyItem): GalaxyItemInput {
@@ -57,6 +57,10 @@ export function promptPreviewFromChat(
   const persona = findInput(items, config.personaId, 'persona');
   const character = findInput(items, config.characterId, 'character');
   const universe = findInput(items, config.universeId, 'universe');
+  const styleIds = effectiveStyleItemIds(config, items);
+  const selectedStyles = styleIds
+    .map((id) => findInput(items, id, 'style'))
+    .filter((item): item is GalaxyItemInput => Boolean(item));
 
   const contextBudget = aiModules
     ? {
@@ -87,11 +91,8 @@ export function promptPreviewFromChat(
     worldbooks: config.worldbookIds
       .map((id) => findInput(items, id, 'worldbook'))
       .filter((item): item is GalaxyItemInput => Boolean(item)),
-    characterStyle: findInput(
-      items,
-      effectiveStyleItemId(config, items),
-      'style',
-    ),
+    characterStyle: selectedStyles[0],
+    additionalStyles: selectedStyles.slice(1),
     promptSets: selectedPromptSets(
       items,
       config.promptConfig.setIds,
@@ -152,6 +153,13 @@ export function promptPreviewFromDraft(
       input.character = draft;
       input.characterName = draft.name;
       input.characterStyle = findInput(items, data.styleItemId, 'style');
+      input.additionalStyles = orderedStyleIds(
+        data.styleItemId,
+        data.additionalStyleIds,
+      )
+        .filter((id) => id !== data.styleItemId)
+        .map((id) => findInput(items, id, 'style'))
+        .filter((item): item is GalaxyItemInput => Boolean(item));
       input.promptSets = selectedPromptSets(items, [], draft);
       break;
     }

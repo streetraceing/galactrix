@@ -44,7 +44,14 @@ export function ProviderCard({
       <ContextMenuTrigger className="block">
         <CollectionCard
           className="collection-item-enter"
-          leading={<ProviderLogo kind={provider.kind} name={provider.name} />}
+          leading={
+            <ProviderLogo
+              kind={provider.kind}
+              name={provider.name}
+              baseUrl={provider.baseUrl}
+              useFavicon
+            />
+          }
           title={provider.name}
           badges={
             <Chip

@@ -39,6 +39,18 @@ export function ResponseCleanupModuleSettings({
         value={value.removeDuplicatedTail}
         onChange={(next) => patch('removeDuplicatedTail', next)}
       />
+      <SettingSwitchRow
+        label={t('ai.responseCleanup.normalizeQuotes')}
+        description={t('ai.responseCleanup.normalizeQuotesDescription')}
+        value={value.normalizeQuotes ?? false}
+        onChange={(next) => patch('normalizeQuotes', next)}
+      />
+      <SettingSwitchRow
+        label={t('ai.responseCleanup.normalizeDashes')}
+        description={t('ai.responseCleanup.normalizeDashesDescription')}
+        value={value.normalizeDashes ?? false}
+        onChange={(next) => patch('normalizeDashes', next)}
+      />
     </ModuleSettingsCard>
   );
 }

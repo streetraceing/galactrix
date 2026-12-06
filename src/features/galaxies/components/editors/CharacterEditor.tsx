@@ -6,7 +6,8 @@ import { DefinitionSectionsEditor } from './DefinitionSectionsEditor';
 import { EditorSection } from './EditorSection';
 import { useTranslation } from 'react-i18next';
 
-const NONE_KEY = '__none__';
+import { GalaxyStylesField } from '../../../chats/components/GalaxyStylesField';
+import { orderedStyleIds } from '../../../chats/chatConfig';
 
 export function CharacterEditor({
   data,
@@ -26,12 +27,12 @@ export function CharacterEditor({
   ) => onChange({ ...data, [key]: value });
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <EditorSection
         title={t('characterEditor.messagingStyle')}
         description={t('characterEditor.aBuiltInStyleOrACustomPresetFromThe')}
       >
-        <div className="flex flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label>{t('characterEditor.preset')}</Label>
             <Select
@@ -77,61 +78,27 @@ export function CharacterEditor({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5 rounded-xl border border-separator bg-background/25 p-3 sm:p-4">
-            <div>
-              <Label>{t('characterEditor.savedStyle')}</Label>
-              <p className="mt-1 text-xs leading-5 text-muted">
-                {t('characterEditor.savedStyleDescription')}
-              </p>
-            </div>
-            <Select
-              fullWidth
-              variant="secondary"
-              value={data.styleItemId ?? NONE_KEY}
-              placeholder={t('characterEditor.selectAStyle')}
-              onChange={(key: Key | Key[] | null) => {
-                if (Array.isArray(key)) return;
-                const value = key == null ? NONE_KEY : String(key);
-                patch('styleItemId', value === NONE_KEY ? undefined : value);
-              }}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  <ListBox.Item
-                    id={NONE_KEY}
-                    textValue={t('characterEditor.noStyleSelected')}
-                  >
-                    <span className="text-muted">
-                      {t('characterEditor.noStyleSelected')}
-                    </span>
-                    <ListBox.ItemIndicator />
-                  </ListBox.Item>
-                  {styles.map((style) => (
-                    <ListBox.Item
-                      key={style.id}
-                      id={style.id}
-                      textValue={style.name}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-sm font-medium">
-                          {style.name}
-                        </strong>
-                        {style.description ? (
-                          <span className="mt-0.5 block truncate text-xs text-muted">
-                            {style.description}
-                          </span>
-                        ) : null}
-                      </span>
-                      <ListBox.ItemIndicator />
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
+          <div className="flex min-w-0 max-w-full flex-col gap-2 rounded-xl border border-separator bg-surface-secondary/40 p-3">
+            <p className="wrap-anywhere text-xs leading-5 text-muted">
+              {t('characterEditor.savedStyleDescription')}
+            </p>
+            <GalaxyStylesField
+              label={t('characterEditor.savedStyle')}
+              placeholder={t('characterEditor.noStyleSelected')}
+              items={styles}
+              value={orderedStyleIds(data.styleItemId, data.additionalStyleIds)}
+              onChange={(ids) =>
+                onChange({
+                  ...data,
+                  styleItemId: ids[0],
+                  additionalStyleIds: ids.slice(1),
+                  stylePreset:
+                    ids.length === 0 && data.stylePreset === 'custom'
+                      ? 'neutral'
+                      : data.stylePreset,
+                })
+              }
+            />
             {styles.length === 0 ? (
               <p className="text-xs leading-5 text-muted">
                 {t('characterEditor.firstCreateAStyleObjectInTheLibrary')}

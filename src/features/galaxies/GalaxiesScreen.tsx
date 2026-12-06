@@ -140,6 +140,7 @@ export function GalaxiesScreen({
       if (item.kind !== 'character' || !selected.has(item.id)) continue;
       const data = item.data as CharacterData;
       if (data.styleItemId) selected.add(data.styleItemId);
+      for (const id of data.additionalStyleIds ?? []) selected.add(id);
       for (const setId of data.promptSetIds ?? []) selected.add(setId);
     }
     return items.filter((item) => selected.has(item.id)).map((item) => item.id);
@@ -352,6 +353,11 @@ export function GalaxiesScreen({
                       <Dropdown.Item
                         key={entry.id}
                         id={entry.id}
+                        className={
+                          entry.id === section
+                            ? 'bg-accent/10 text-accent'
+                            : undefined
+                        }
                         textValue={`${t('galaxiesScreen.create')} ${t(galaxyKindCreateLabelKeys[entry.id])}`}
                       >
                         <Icon

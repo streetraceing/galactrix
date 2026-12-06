@@ -35,6 +35,7 @@ pub(crate) fn build(input: PromptPreviewInput) -> PromptPreviewResult {
             .map(preview_galaxy_item)
             .collect(),
         character_style: input.character_style.map(preview_galaxy_item),
+        additional_styles: input.additional_styles.into_iter().map(preview_galaxy_item).collect(),
         prompt_sets: input
             .prompt_sets
             .into_iter()

@@ -225,16 +225,22 @@
 
   html[data-animations='off']
     .page-scroll[data-tab-swipe-state]
-    > .page-container,
+    > .page-container
+    > .tabs
+    > .tabs__panel,
   html[data-animations='off']
     .page-scroll[data-tab-swipe-commit]
-    > .page-container,
+    > .page-container
+    > .tabs
+    > .tabs__panel,
   html[data-animations='off']
     .tab-swipe-host[data-tab-swipe-state]
-    .tabs__panel,
+    > .tabs
+    > .tabs__panel,
   html[data-animations='off']
     .tab-swipe-host[data-tab-swipe-commit]
-    .tabs__panel {
+    > .tabs
+    > .tabs__panel {
     transform: none !important;
   }
   * {
@@ -1357,7 +1363,7 @@
   }
 
   .mobile-navigation__icon {
-    @apply grid h-8 min-w-11 place-items-center rounded-full transition-[color,background-color,transform] duration-(--motion-standard) ease-(--motion-ease) group-active:scale-90;
+    @apply grid size-9 shrink-0 place-items-center rounded-full transition-[color,background-color,transform] duration-(--motion-standard) ease-(--motion-ease) group-active:scale-90;
   }
 
   .mobile-navigation__item--active .mobile-navigation__icon {
@@ -1636,8 +1642,27 @@
 
   .tabs__panel[data-entering] {
     @apply backface-hidden;
-    animation: galactrix-tab-enter var(--motion-standard)
+    animation: galactrix-tab-swipe-next var(--motion-fast)
       var(--motion-ease-enter) both;
+  }
+
+  .tabs__panel[data-entering]
+    :is(
+      .settings-card-enter,
+      .metric-enter,
+      .collection-item-enter,
+      .mobile-card-enter,
+      .motion-empty-enter
+    ),
+  [data-tab-swipe-commit]
+    :is(
+      .settings-card-enter,
+      .metric-enter,
+      .collection-item-enter,
+      .mobile-card-enter,
+      .motion-empty-enter
+    ) {
+    animation: none;
   }
 
   .tabs__panel[data-exiting] {
@@ -1825,8 +1850,8 @@
 
 @keyframes galactrix-tab-swipe-next {
   from {
-    transform: translate3d(clamp(0.5rem, 3vw, 1.25rem), 0, 0);
-    opacity: 0.72;
+    transform: translate3d(clamp(0.375rem, 2vw, 0.75rem), 0, 0);
+    opacity: 1;
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -1836,70 +1861,13 @@
 
 @keyframes galactrix-tab-swipe-previous {
   from {
-    transform: translate3d(calc(clamp(0.5rem, 3vw, 1.25rem) * -1), 0, 0);
-    opacity: 0.72;
+    transform: translate3d(calc(clamp(0.375rem, 2vw, 0.75rem) * -1), 0, 0);
+    opacity: 1;
   }
   to {
     transform: translate3d(0, 0, 0);
     opacity: 1;
   }
-}
-
-@keyframes galactrix-tab-view-old-next {
-  to {
-    transform: translate3d(-2rem, 0, 0);
-    opacity: 0;
-  }
-}
-
-@keyframes galactrix-tab-view-old-previous {
-  to {
-    transform: translate3d(2rem, 0, 0);
-    opacity: 0;
-  }
-}
-
-@keyframes galactrix-tab-view-new-next {
-  from {
-    transform: translate3d(2rem, 0, 0);
-    opacity: 0;
-  }
-}
-
-@keyframes galactrix-tab-view-new-previous {
-  from {
-    transform: translate3d(-2rem, 0, 0);
-    opacity: 0;
-  }
-}
-
-::view-transition-group(galactrix-tab-content) {
-  animation-duration: var(--motion-emphasis);
-  animation-timing-function: var(--motion-ease-enter);
-}
-
-html[data-tab-transition-direction='next']
-  ::view-transition-old(galactrix-tab-content) {
-  animation: galactrix-tab-view-old-next var(--motion-emphasis)
-    var(--motion-ease-enter) both;
-}
-
-html[data-tab-transition-direction='next']
-  ::view-transition-new(galactrix-tab-content) {
-  animation: galactrix-tab-view-new-next var(--motion-emphasis)
-    var(--motion-ease-enter) both;
-}
-
-html[data-tab-transition-direction='previous']
-  ::view-transition-old(galactrix-tab-content) {
-  animation: galactrix-tab-view-old-previous var(--motion-emphasis)
-    var(--motion-ease-enter) both;
-}
-
-html[data-tab-transition-direction='previous']
-  ::view-transition-new(galactrix-tab-content) {
-  animation: galactrix-tab-view-new-previous var(--motion-emphasis)
-    var(--motion-ease-enter) both;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1948,47 +1916,59 @@ html[data-tab-transition-direction='previous']
     @apply mx-auto max-w-lg text-center;
   }
 
-  .page-scroll[data-tab-swipe-state='dragging'] > .page-container {
+  .page-scroll[data-tab-swipe-state='dragging']
+    > .page-container
+    > .tabs
+    > .tabs__panel {
     transform: translate3d(var(--tab-swipe-offset, 0px), 0, 0);
     transition: none;
     will-change: transform;
   }
 
-  .page-scroll[data-tab-swipe-state='settling'] > .page-container {
+  .page-scroll[data-tab-swipe-state='settling']
+    > .page-container
+    > .tabs
+    > .tabs__panel {
     transform: translate3d(var(--tab-swipe-offset, 0px), 0, 0);
     transition: transform var(--motion-standard) var(--motion-ease-enter);
     will-change: transform;
   }
 
-  .page-scroll[data-tab-swipe-commit='next'] > .page-container {
-    animation: galactrix-tab-swipe-next var(--motion-emphasis)
+  .page-scroll[data-tab-swipe-commit='next']
+    > .page-container
+    > .tabs
+    > .tabs__panel {
+    animation: galactrix-tab-swipe-next var(--motion-standard)
       var(--motion-ease-enter) both;
   }
 
-  .page-scroll[data-tab-swipe-commit='previous'] > .page-container {
-    animation: galactrix-tab-swipe-previous var(--motion-emphasis)
+  .page-scroll[data-tab-swipe-commit='previous']
+    > .page-container
+    > .tabs
+    > .tabs__panel {
+    animation: galactrix-tab-swipe-previous var(--motion-standard)
       var(--motion-ease-enter) both;
   }
 
-  .tab-swipe-host[data-tab-swipe-state='dragging'] .tabs__panel {
+  .tab-swipe-host[data-tab-swipe-state='dragging'] > .tabs > .tabs__panel {
     transform: translate3d(var(--tab-swipe-offset, 0px), 0, 0);
     transition: none;
     will-change: transform;
   }
 
-  .tab-swipe-host[data-tab-swipe-state='settling'] .tabs__panel {
+  .tab-swipe-host[data-tab-swipe-state='settling'] > .tabs > .tabs__panel {
     transform: translate3d(var(--tab-swipe-offset, 0px), 0, 0);
     transition: transform var(--motion-standard) var(--motion-ease-enter);
     will-change: transform;
   }
 
-  .tab-swipe-host[data-tab-swipe-commit='next'] .tabs__panel {
-    animation: galactrix-tab-swipe-next var(--motion-emphasis)
+  .tab-swipe-host[data-tab-swipe-commit='next'] > .tabs > .tabs__panel {
+    animation: galactrix-tab-swipe-next var(--motion-standard)
       var(--motion-ease-enter) both;
   }
 
-  .tab-swipe-host[data-tab-swipe-commit='previous'] .tabs__panel {
-    animation: galactrix-tab-swipe-previous var(--motion-emphasis)
+  .tab-swipe-host[data-tab-swipe-commit='previous'] > .tabs > .tabs__panel {
+    animation: galactrix-tab-swipe-previous var(--motion-standard)
       var(--motion-ease-enter) both;
   }
 
@@ -2041,10 +2021,11 @@ html[data-tab-transition-direction='previous']
     @apply animate-none;
   }
 
-  .page-scroll[data-tab-swipe-state] > .page-container,
-  .page-scroll[data-tab-swipe-commit] > .page-container,
-  .tab-swipe-host[data-tab-swipe-state] .tabs__panel,
-  .tab-swipe-host[data-tab-swipe-commit] .tabs__panel {
+  .page-scroll[data-tab-swipe-state] > .page-container > .tabs > .tabs__panel,
+  .page-scroll[data-tab-swipe-commit] > .page-container > .tabs > .tabs__panel,
+  .tab-swipe-host[data-tab-swipe-state] > .tabs > .tabs__panel,
+  .tab-swipe-host[data-tab-swipe-commit] > .tabs > .tabs__panel {
+    animation: none !important;
     transition: none;
     transform: none;
   }

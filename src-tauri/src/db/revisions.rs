@@ -286,6 +286,14 @@ pub fn list_variant_feedback(
              c.character_id = ?1
              OR c.style_item_id = ?1
              OR c.prompt_config_json LIKE '%' || ?1 || '%'
+             OR EXISTS (
+                SELECT 1 FROM galaxy_items g
+                WHERE g.id = c.character_id AND g.kind = 'character'
+                  AND c.style_item_id IS NULL
+                  AND COALESCE(json_array_length(c.prompt_config_json, '$.additionalStyleIds'), 0) = 0
+                  AND (json_extract(g.data_json, '$.styleItemId') = ?1
+                    OR EXISTS (SELECT 1 FROM json_each(g.data_json, '$.additionalStyleIds') WHERE value = ?1))
+             )
            )
          ORDER BY v.rating IS NULL, v.rating DESC, v.created_at DESC
          LIMIT ?2",

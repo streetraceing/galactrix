@@ -35,7 +35,7 @@ export function GenerationJobQueue({
   return (
     <Surface
       variant="transparent"
-      className="relative z-30 flex min-h-13 shrink-0 items-center gap-2 overflow-hidden rounded-none border-x-0 border-t-0 bg-surface/92 px-3 py-2 shadow-sm backdrop-blur-xl sm:gap-3 sm:px-4"
+      className="relative z-30 flex min-h-13 shrink-0 items-center gap-2 overflow-hidden rounded-none border-x-0 border-t-0 bg-background px-3 py-2 sm:gap-3 sm:px-4"
       aria-label={t('generationQueue.title', { count: jobs.length })}
     >
       <div className="flex shrink-0 items-center gap-2 text-accent">
@@ -56,7 +56,7 @@ export function GenerationJobQueue({
           return (
             <div
               key={job.id}
-              className="flex h-8 min-w-0 shrink-0 items-center rounded-lg border border-separator bg-background/80"
+              className="flex h-8 min-w-0 shrink-0 items-center rounded-lg border border-separator bg-background"
             >
               <Button
                 size="sm"

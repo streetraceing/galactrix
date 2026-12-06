@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { flushSync } from 'react-dom';
 import { isMobilePlatform } from '../lib/platform';
 import { animationsEnabled, MOTION_DURATION_MS } from '../lib/motion';
 import {
@@ -43,7 +42,7 @@ const TAB_SWIPE_VISUAL_MIN_PX = 36;
 const TAB_SWIPE_VISUAL_MAX_PX = 64;
 const TAB_SWIPE_VISUAL_WIDTH_RATIO = 0.16;
 const TAB_SWIPE_FOLLOW_RATIO = 0.64;
-const TAB_SWIPE_COMMIT_ANIMATION_MS = MOTION_DURATION_MS.emphasis;
+const TAB_SWIPE_COMMIT_ANIMATION_MS = MOTION_DURATION_MS.standard;
 
 type SwipeGesture = {
   touchId: number;
@@ -89,58 +88,15 @@ function visualSwipeOffset(dx: number, containerWidth: number) {
   return Math.sign(dx) * easedDistance;
 }
 
-type ViewTransitionDocument = Document & {
-  startViewTransition?: (update: () => void) => {
-    finished: Promise<void>;
-  };
-};
-
-function transitionSurface(container: HTMLElement) {
-  return container.classList.contains('page-scroll')
-    ? container.querySelector<HTMLElement>(':scope > .page-container')
-    : container.querySelector<HTMLElement>('.tabs__panel');
-}
-
 function commitSelection<T extends string>(
   container: HTMLElement,
   nextKey: T,
   direction: 'next' | 'previous',
   onSelectionChange: (key: T) => void,
 ) {
-  const documentWithTransition = document as ViewTransitionDocument;
-  const startViewTransition = documentWithTransition.startViewTransition;
-  if (!startViewTransition || !animationsEnabled()) {
-    clearSwipeVisual(container);
-    container.dataset.tabSwipeCommit = direction;
-    onSelectionChange(nextKey);
-    return;
-  }
-
-  const oldSurface = transitionSurface(container);
-  if (!oldSurface) {
-    clearSwipeVisual(container);
-    onSelectionChange(nextKey);
-    return;
-  }
-
-  oldSurface.style.viewTransitionName = 'galactrix-tab-content';
-  document.documentElement.dataset.tabTransitionDirection = direction;
-  container.dataset.tabSwipeViewTransition = 'true';
-  const transition = startViewTransition.call(documentWithTransition, () => {
-    clearSwipeVisual(container);
-    flushSync(() => onSelectionChange(nextKey));
-    const nextSurface = transitionSurface(container);
-    if (nextSurface) {
-      nextSurface.style.viewTransitionName = 'galactrix-tab-content';
-    }
-  });
-
-  void transition.finished.finally(() => {
-    oldSurface.style.removeProperty('view-transition-name');
-    transitionSurface(container)?.style.removeProperty('view-transition-name');
-    delete document.documentElement.dataset.tabTransitionDirection;
-    delete container.dataset.tabSwipeViewTransition;
-  });
+  clearSwipeVisual(container);
+  container.dataset.tabSwipeCommit = direction;
+  onSelectionChange(nextKey);
 }
 
 function scrollSelectedTabIntoView(container: HTMLElement) {
@@ -240,13 +196,8 @@ export function useSwipeableTabs<T extends string>({
     const nextIndex = keysRef.current.indexOf(selectedKey);
     if (previousIndex < 0 || nextIndex < 0) return;
 
-    if (
-      !container.dataset.tabSwipeCommit &&
-      !container.dataset.tabSwipeViewTransition
-    ) {
-      container.dataset.tabSwipeCommit =
-        nextIndex > previousIndex ? 'next' : 'previous';
-    }
+    container.dataset.tabSwipeCommit =
+      nextIndex > previousIndex ? 'next' : 'previous';
     if (selectionAnimationTimerRef.current !== undefined) {
       window.clearTimeout(selectionAnimationTimerRef.current);
     }

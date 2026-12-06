@@ -39,6 +39,8 @@ export function ChatProviderPicker({
                 <ProviderLogo
                   kind={selectedProvider.kind}
                   name={selectedProvider.name}
+                  baseUrl={selectedProvider.baseUrl}
+                  useFavicon
                   className="size-6 rounded-lg"
                   padding={false}
                 />
@@ -70,6 +72,8 @@ export function ChatProviderPicker({
                 <ProviderLogo
                   kind={provider.kind}
                   name={provider.name}
+                  baseUrl={provider.baseUrl}
+                  useFavicon
                   className="size-8 rounded-lg"
                   padding={false}
                 />

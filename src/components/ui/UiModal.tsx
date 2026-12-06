@@ -20,6 +20,7 @@ export function UiModal({
   onOpenChange,
   title,
   description,
+  headerActions,
   children,
   footer,
   size = 'md',
@@ -31,6 +32,7 @@ export function UiModal({
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  headerActions?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'cover' | 'full';
@@ -214,7 +216,7 @@ export function UiModal({
           >
             <Modal.CloseTrigger />
             <div className="contents" onKeyDown={handleDialogKeyDown}>
-              <Modal.Header className="ui-modal-mobile-header min-h-0 max-h-[40%] shrink-0 overflow-y-auto wrap-anywhere border-b border-separator px-4 pb-4 pt-4 pr-14 sm:px-6 sm:pb-4 sm:pt-5">
+              <Modal.Header className="ui-modal-mobile-header min-h-0 max-h-[40%] shrink-0 overflow-y-auto wrap-anywhere border-b border-separator px-3 pb-3 pt-4 pr-12 sm:px-5 sm:pb-4 sm:pt-5">
                 <Modal.Heading className="min-w-0 wrap-anywhere">
                   {title}
                 </Modal.Heading>
@@ -223,15 +225,20 @@ export function UiModal({
                     {description}
                   </p>
                 ) : null}
+                {headerActions ? (
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
+                    {headerActions}
+                  </div>
+                ) : null}
               </Modal.Header>
               <Modal.Body
                 ref={bodyRef}
-                className={`ui-modal-mobile-body scrollbar-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5 scrollbar-gutter-stable ${bodyClassName ?? ''}`}
+                className={`ui-modal-mobile-body scrollbar-thin min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-4 sm:px-5 sm:py-5 scrollbar-gutter-stable ${bodyClassName ?? ''}`}
               >
                 {children}
               </Modal.Body>
               {footer ? (
-                <Modal.Footer className="ui-modal-mobile-footer min-h-0 max-h-[40%] shrink-0 flex-row flex-wrap overflow-y-auto gap-2 [&>button]:h-auto [&>button]:whitespace-normal [&>button]:py-2 sm:flex-row border-t border-separator px-4 py-4 [&>button]:min-h-11 sm:px-6">
+                <Modal.Footer className="ui-modal-mobile-footer min-h-0 max-h-[40%] shrink-0 flex-row flex-wrap overflow-y-auto gap-2 [&>button]:h-auto [&>button]:whitespace-normal [&>button]:py-2 sm:flex-row border-t border-separator px-3 py-3 [&>button]:min-h-11 sm:px-5">
                   {footer}
                 </Modal.Footer>
               ) : null}

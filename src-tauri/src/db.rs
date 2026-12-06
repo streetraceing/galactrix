@@ -1471,6 +1471,9 @@ fn validate_chat_links(
     validate_optional_galaxy(connection, input.persona_id.as_deref(), "persona")?;
     validate_optional_galaxy(connection, input.character_id.as_deref(), "character")?;
     validate_optional_galaxy(connection, input.style_item_id.as_deref(), "style")?;
+    for id in &input.prompt_config.additional_style_ids {
+        validate_optional_galaxy(connection, Some(id), "style")?;
+    }
     validate_optional_galaxy(connection, input.universe_id.as_deref(), "universe")?;
     for id in &input.worldbook_ids {
         validate_optional_galaxy(connection, Some(id), "worldbook")?;
@@ -2539,7 +2542,7 @@ fn refresh_chat_summary(connection: &Connection, chat_id: &str) -> CommandResult
         .query_row(
             "SELECT COUNT(*),
                     COALESCE((SELECT content FROM messages WHERE chat_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1), ''),
-                    COALESCE((SELECT created_at FROM messages WHERE chat_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT 1), ?2)
+                    COALESCE((SELECT MAX(m.created_at, COALESCE((SELECT MAX(v.created_at) FROM message_variants v WHERE v.message_id = m.id), m.created_at)) FROM messages m WHERE m.chat_id = ?1 ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1), ?2)
              FROM messages WHERE chat_id = ?1",
             params![chat_id, now_unix()],
             |row| {
@@ -2665,17 +2668,24 @@ pub fn get_chat_prompt_context(
         .iter()
         .map(|id| get_galaxy_item(connection, id))
         .collect::<Result<Vec<_>, _>>()?;
-    let character_style_id = character
-        .as_ref()
-        .and_then(|item| item.data.get("styleItemId"))
-        .and_then(Value::as_str)
-        .filter(|id| !id.is_empty());
-    let effective_style_id = style_item_id.as_deref().or(character_style_id);
-    let character_style = effective_style_id
-        .and_then(|id| get_galaxy_item(connection, id).ok())
-        .filter(|item| item.kind == "style");
-
     let prompt_config = parse_prompt_config(&raw_prompt_config, &legacy_preset);
+    let mut style_ids: Vec<&str> = style_item_id.iter().map(String::as_str)
+        .chain(prompt_config.additional_style_ids.iter().map(String::as_str)).collect();
+    if style_ids.is_empty() {
+        if let Some(character) = &character {
+            style_ids.extend(character.data.get("styleItemId").and_then(Value::as_str));
+            if let Some(ids) = character.data.get("additionalStyleIds").and_then(Value::as_array) {
+                style_ids.extend(ids.iter().filter_map(Value::as_str));
+            }
+        }
+    }
+    let mut seen_styles = std::collections::HashSet::new();
+    let mut effective_styles = style_ids.into_iter()
+        .filter(|id| seen_styles.insert(*id))
+        .filter_map(|id| get_galaxy_item(connection, id).ok())
+        .filter(|item| item.kind == "style");
+    let character_style = effective_styles.next();
+    let additional_styles = effective_styles.collect();
     let mut prompt_set_ids = prompt_config.set_ids.clone();
     if let Some(ids) = character
         .as_ref()
@@ -2698,6 +2708,7 @@ pub fn get_chat_prompt_context(
         universe,
         worldbooks,
         character_style,
+        additional_styles,
         prompt_sets,
         prompt_config,
     })

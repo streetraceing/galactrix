@@ -99,6 +99,7 @@ import {
 } from '../features/chats/generationFailures';
 import { errorMessage } from '../lib/errors';
 import { createRuntimeId } from '../lib/id';
+import { refreshProviderFavicon } from '../lib/providerFavicon';
 import {
   applyStreamedTextToSnapshot,
   findMessageChatId,
@@ -1302,6 +1303,7 @@ export function useAppController() {
   const saveProviderConnection = useCallback(
     async (provider: ProviderInput, apiKey?: string) => {
       const saved = await saveProvider(provider, apiKey);
+      void refreshProviderFavicon(saved.kind, saved.baseUrl);
       setSnapshot((current) => ({
         ...current,
         providers: [

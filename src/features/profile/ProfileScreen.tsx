@@ -1,5 +1,6 @@
-import { Tabs } from '@heroui/react';
-import { useState } from 'react';
+import { Label, ListBox, Select, Tabs } from '@heroui/react';
+import { useMemo, useState } from 'react';
+import { usageForProvider } from './usageStats';
 import { AppTabList } from '../../components/ui/AppTabList';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useSwipeableTabs } from '../../hooks/useSwipeableTabs';
@@ -53,6 +54,43 @@ export function ProfileScreen({
 }) {
   const { t } = useTranslation('profile');
   const [section, setSection] = useState<ProfileSection>('overview');
+  const [usageScope, setUsageScope] = useState('all');
+  const usageOptions = useMemo(() => {
+    const ids = new Set(
+      usage.flatMap((point) =>
+        point.byProvider?.length
+          ? point.byProvider.map((entry) => entry.providerId ?? null)
+          : point.tokens || point.requests
+            ? [null]
+            : [],
+      ),
+    );
+    const options = providers.map((provider) => ({
+      id: `provider:${provider.id}`,
+      label: provider.name,
+      providerId: provider.id as string | null,
+    }));
+    for (const id of ids) {
+      if (id === null)
+        options.push({
+          id: 'unknown',
+          label: t('usageScope.unknown'),
+          providerId: null,
+        });
+      else if (!providers.some((provider) => provider.id === id))
+        options.push({
+          id: `provider:${id}`,
+          label: t('usageScope.deleted', { id }),
+          providerId: id,
+        });
+    }
+    return options;
+  }, [providers, t, usage]);
+  const selectedScope = usageOptions.find((option) => option.id === usageScope);
+  const scopedUsage = useMemo(
+    () => usageForProvider(usage, selectedScope?.providerId),
+    [usage, selectedScope],
+  );
   const swipeRef = useSwipeableTabs({
     keys: profileSections,
     selectedKey: section,
@@ -103,9 +141,51 @@ export function ProfileScreen({
             ]}
           />
 
+          {section === 'overview' ||
+          section === 'tokens' ||
+          section === 'requests' ? (
+            <div className="mt-3 flex w-full min-w-0 flex-col gap-1.5 sm:max-w-sm">
+              <Select
+                fullWidth
+                variant="secondary"
+                value={selectedScope?.id ?? 'all'}
+                onChange={(key) =>
+                  setUsageScope(
+                    key == null || Array.isArray(key) ? 'all' : String(key),
+                  )
+                }
+              >
+                <Label>{t('usageScope.label')}</Label>
+                <Select.Trigger className="min-w-0">
+                  <Select.Value className="min-w-0 flex-1 truncate" />
+                  <Select.Indicator className="shrink-0" />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item id="all" textValue={t('usageScope.all')}>
+                      {t('usageScope.all')}
+                      <ListBox.ItemIndicator />
+                    </ListBox.Item>
+                    {usageOptions.map((option) => (
+                      <ListBox.Item
+                        key={option.id}
+                        id={option.id}
+                        textValue={option.label}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {option.label}
+                        </span>
+                        <ListBox.ItemIndicator />
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </div>
+          ) : null}
           <Tabs.Panel id="overview" className="pt-5 sm:pt-6">
             <ProfileOverview
-              usage={usage}
+              usage={scopedUsage}
               chatCount={chatCount}
               messageCount={messageCount}
               providerCount={providerCount}
@@ -113,10 +193,10 @@ export function ProfileScreen({
             />
           </Tabs.Panel>
           <Tabs.Panel id="tokens" className="pt-5 sm:pt-6">
-            <UsageTimeline usage={usage} metric="tokens" />
+            <UsageTimeline usage={scopedUsage} metric="tokens" />
           </Tabs.Panel>
           <Tabs.Panel id="requests" className="pt-5 sm:pt-6">
-            <UsageTimeline usage={usage} metric="requests" />
+            <UsageTimeline usage={scopedUsage} metric="requests" />
           </Tabs.Panel>
           <Tabs.Panel id="budgets" className="pt-5 sm:pt-6">
             <BudgetsPanel

@@ -221,7 +221,7 @@ export function ChatsScreen({
     [t],
   );
 
-  // Persistent chat notices own generation failures; do not add a second disappearing toast.
+  // Persistent chat notices own generation failures; the header handles the transient preview.
   const generationAction = async (action: () => Promise<void>) => {
     try {
       await action();
@@ -232,6 +232,30 @@ export function ChatsScreen({
   const canvasFailure = generationFailures.find(
     (failure) => failure.chatId === canvasChat?.id,
   );
+  const seenFailureIds = useRef(
+    new Set(generationFailures.map((failure) => failure.id)),
+  );
+  const [previewFailureId, setPreviewFailureId] = useState<string>();
+  const visibleFailureId =
+    (!isSinglePane || isChatOpen) && canvasChat?.id === activeChat?.id
+      ? canvasFailure?.id
+      : undefined;
+  useEffect(() => {
+    const currentIds = new Set(generationFailures.map((failure) => failure.id));
+    if (visibleFailureId && !seenFailureIds.current.has(visibleFailureId)) {
+      setPreviewFailureId(visibleFailureId);
+    } else {
+      setPreviewFailureId((current) =>
+        current === visibleFailureId ? current : undefined,
+      );
+    }
+    seenFailureIds.current = currentIds;
+  }, [generationFailures, visibleFailureId]);
+  useEffect(() => {
+    if (!previewFailureId) return;
+    const timer = window.setTimeout(() => setPreviewFailureId(undefined), 6500);
+    return () => window.clearTimeout(timer);
+  }, [previewFailureId]);
 
   const send = useCallback(
     async (value: string) => {
@@ -638,6 +662,11 @@ export function ChatsScreen({
                     <GenerationFailureNotice
                       key={canvasFailure.id}
                       failure={canvasFailure}
+                      showPreview={
+                        previewFailureId === visibleFailureId &&
+                        visibleFailureId === canvasFailure.id
+                      }
+                      onClosePreview={() => setPreviewFailureId(undefined)}
                       canRetry={
                         !canvasChat.archived &&
                         !canvasGenerationActive &&
@@ -680,6 +709,27 @@ export function ChatsScreen({
                   ) : null
                 }
               />
+              {!activeProvider && !activeChat.archived ? (
+                <div
+                  role="status"
+                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-separator bg-background px-3 py-2 text-sm sm:px-5"
+                >
+                  <span className="flex min-w-0 flex-1 items-start gap-2 text-warning">
+                    <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+                    <span className="wrap-anywhere">
+                      {t('chatsScreen.missingProvider')}
+                    </span>
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="min-h-10"
+                    onPress={() => setConfigTarget(activeChat)}
+                  >
+                    {t('generationFailure.settings')}
+                  </Button>
+                </div>
+              ) : null}
               <div className="relative flex min-h-0 flex-1">
                 {canvasChat ? (
                   <div className="flex min-h-0 flex-1">

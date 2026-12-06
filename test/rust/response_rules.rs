@@ -63,6 +63,7 @@ fn response_cleanup_is_conservative_and_optional() {
         enabled: true,
         collapse_blank_lines: true,
         remove_duplicated_tail: true,
+        ..Default::default()
     };
     let repeated = "First paragraph.\n\n\n\nThis final paragraph is long enough to deduplicate.\n\nThis final paragraph is long enough to deduplicate.";
     assert_eq!(
@@ -78,4 +79,18 @@ fn response_cleanup_is_conservative_and_optional() {
         normalize_response_with_cleanup("  one\n\n\n\ntwo  ", &disabled),
         "one\n\n\n\ntwo"
     );
+}
+
+#[test]
+fn punctuation_cleanup_is_independent_and_preserves_code() {
+    let settings = ResponseCleanupSettings {
+        enabled: true,
+        normalize_quotes: true,
+        normalize_dashes: true,
+        ..Default::default()
+    };
+    let input = "«hello» — “world”\n`«code» —`\n```text\n«code» —\n```";
+    assert_eq!(normalize_response_with_cleanup(input, &settings), "\"hello\" - \"world\"\n`«code» —`\n```text\n«code» —\n```");
+    assert_eq!(normalize_response_with_cleanup("«hello» —", &ResponseCleanupSettings { normalize_dashes: false, ..settings.clone() }), "\"hello\" —");
+    assert_eq!(normalize_response_with_cleanup("«hello» —", &ResponseCleanupSettings { normalize_quotes: false, ..settings }), "«hello» -");
 }

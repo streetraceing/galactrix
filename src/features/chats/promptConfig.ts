@@ -313,6 +313,9 @@ export function clonePromptConfig(config: PromptConfig): PromptConfig {
       Math.floor(config.recentMessageLimit ?? 50),
     ),
     setIds: [...(config.setIds ?? [])],
+    ...(config.additionalStyleIds?.length
+      ? { additionalStyleIds: [...config.additionalStyleIds] }
+      : {}),
     presetIds: [...config.presetIds],
     contextPriorities: { ...config.contextPriorities },
     customBlocks: config.customBlocks.map((block) => ({ ...block })),

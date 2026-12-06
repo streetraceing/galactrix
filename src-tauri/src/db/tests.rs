@@ -2184,3 +2184,87 @@ fn retry_requires_unchanged_tail_user_message_and_never_inserts_rows() {
     add_assistant_message(&connection, "retry-chat", "retry-answer", "answer").unwrap();
     assert!(validate_user_message_retry(&connection, "retry-chat", "retry-user", "question").is_err());
 }
+
+#[test]
+fn regenerating_the_last_message_updates_chat_activity_not_older_messages() {
+    let connection = test_database();
+    create_test_chat(&connection, "regenerate-recents");
+    add_assistant_message(&connection, "regenerate-recents", "older-answer", "first")
+        .expect("first answer");
+    add_assistant_message(&connection, "regenerate-recents", "last-answer", "last")
+        .expect("last answer");
+    connection.execute_batch(
+        "UPDATE messages SET created_at = 1, updated_at = 1 WHERE id = 'older-answer';
+         UPDATE messages SET created_at = 2, updated_at = 2 WHERE id = 'last-answer';
+         UPDATE message_variants SET created_at = 1 WHERE message_id = 'older-answer';
+         UPDATE message_variants SET created_at = 2 WHERE message_id = 'last-answer';
+         UPDATE chats SET updated_at = 2 WHERE id = 'regenerate-recents';",
+    ).expect("old timestamps");
+    append_message_variant(&connection, "older-answer", "older-new", "old revision", false)
+        .expect("historical regeneration");
+    assert_eq!(get_chat(&connection, "regenerate-recents").unwrap().updated_at, 2);
+    append_message_variant(&connection, "last-answer", "latest-new", "new reply", false)
+        .expect("latest regeneration");
+    let chat = get_chat(&connection, "regenerate-recents").unwrap();
+    assert!(chat.updated_at > 2);
+    assert_eq!(chat.preview, "new reply");
+    select_message_variant(&connection, "last-answer", 0).expect("select older variant");
+    assert_eq!(get_chat(&connection, "regenerate-recents").unwrap().updated_at, chat.updated_at);
+}
+
+#[test]
+fn multiple_saved_styles_resolve_and_survive_primary_deletion() {
+    let connection = test_database();
+    for id in ["style-one", "style-two", "style-three"] {
+        upsert_galaxy_item(&connection, id, &GalaxyItemInput {
+            id: Some(id.into()), kind: "style".into(), name: id.into(), description: String::new(),
+            data: serde_json::json!({"instructions": id, "example": ""}),
+        }).expect("save style");
+    }
+    upsert_galaxy_item(&connection, "multi-character", &GalaxyItemInput {
+        id: Some("multi-character".into()), kind: "character".into(), name: "Multi".into(), description: String::new(),
+        data: serde_json::json!({"definitionSections": [], "stylePreset": "custom", "styleItemId": "style-one", "additionalStyleIds": ["style-two"], "promptSetIds": []}),
+    }).expect("save character styles");
+    create_chat(&connection, "multi-style-chat", &ChatConfigInput {
+        title: "Multi style".into(), auto_title: false, automatic_title_base: None,
+        greeting_message: None, provider_id: None, persona_id: None, character_id: Some("multi-character".into()),
+        style_item_id: None, universe_id: None, worldbook_ids: Vec::new(), tags: Vec::new(),
+        prompt_config: PromptConfig::default(), generation_settings: Default::default(), module_overrides: Default::default(),
+    }).expect("save chat");
+    let context = get_chat_prompt_context(&connection, "multi-style-chat").unwrap();
+    assert_eq!(context.character_style.unwrap().id, "style-one");
+    assert_eq!(context.additional_styles[0].id, "style-two");
+    let config = PromptConfig { additional_style_ids: vec!["style-three".into()], ..Default::default() };
+    connection.execute("UPDATE chats SET style_item_id = 'style-two', prompt_config_json = ?1 WHERE id = 'multi-style-chat'", params![prompt_config_json(&config).unwrap()]).unwrap();
+    let context = get_chat_prompt_context(&connection, "multi-style-chat").unwrap();
+    assert_eq!(context.character_style.unwrap().id, "style-two");
+    assert_eq!(context.additional_styles[0].id, "style-three");
+    delete_galaxy_item(&connection, "style-two").expect("delete linked style");
+    let chat = get_chat(&connection, "multi-style-chat").unwrap();
+    assert_eq!(chat.style_item_id.as_deref(), Some("style-three"));
+    assert!(chat.prompt_config.additional_style_ids.is_empty());
+    let character = get_galaxy_item(&connection, "multi-character").unwrap();
+    assert_eq!(character.data["additionalStyleIds"], serde_json::json!([]));
+}
+
+#[test]
+fn usage_backup_preserves_provider_attribution() {
+    let source = test_database();
+    source.execute_batch("INSERT INTO providers (id, name, kind, model, status, created_at, updated_at)
+        VALUES ('usage-a', 'Provider A', 'mistral', 'mistral-small-latest', 'disabled', 0, 0),
+               ('usage-b', 'Provider B', 'mistral', 'mistral-small-latest', 'disabled', 0, 0);").unwrap();
+    for (id, provider, input) in [("a", Some("usage-a"), 10), ("b", Some("usage-b"), 20), ("old", None, 3)] {
+        source.execute("INSERT INTO usage_events (id, provider_id, model, input_tokens, output_tokens, request_count, created_at) VALUES (?1, ?2, 'model', ?3, 5, 1, ?4)", params![id, provider, input, now_unix()]).unwrap();
+    }
+    let data = backup_data(&source).unwrap();
+    validate_backup_data(&data).expect("backup must validate");
+    let restored = test_database();
+    let tx = restored.unchecked_transaction().unwrap();
+    replace_with_backup(&tx, &data).expect("backup must restore");
+    tx.commit().unwrap();
+    let history = usage_history(&restored).unwrap();
+    let day = history.iter().find(|point| point.requests == 3).unwrap();
+    assert_eq!(day.tokens, 48);
+    assert_eq!(day.by_provider.len(), 3);
+    assert_eq!(day.by_provider.iter().find(|entry| entry.provider_id.as_deref() == Some("usage-b")).unwrap().input_tokens, 20);
+}

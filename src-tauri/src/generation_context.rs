@@ -325,6 +325,12 @@ pub(crate) async fn prepare(
                 .response_cleanup
                 .push("collapseBlankLines".to_owned());
         }
+        if response_cleanup.normalize_quotes {
+            modules.response_cleanup.push("normalizeQuotes".to_owned());
+        }
+        if response_cleanup.normalize_dashes {
+            modules.response_cleanup.push("normalizeDashes".to_owned());
+        }
         if response_cleanup.remove_duplicated_tail {
             modules
                 .response_cleanup

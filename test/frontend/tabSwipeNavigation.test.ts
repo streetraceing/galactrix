@@ -60,7 +60,7 @@ test('tab swipe listener protects controls and horizontal scrollers', async () =
   assert.match(source, /event\.preventDefault\(\)/);
 });
 
-test('mobile tab taps and swipes share the slower directional transition', async () => {
+test('mobile tab taps and swipes share one responsive panel transition', async () => {
   const [source, cssSource] = await Promise.all([
     readFile(swipeHookPath, 'utf8'),
     readFile(appCssPath, 'utf8'),
@@ -68,12 +68,20 @@ test('mobile tab taps and swipes share the slower directional transition', async
 
   assert.match(source, /previousSelectedKeyRef/);
   assert.match(source, /useLayoutEffect\(\(\) => \{/);
-  assert.match(source, /MOTION_DURATION_MS\.emphasis/);
+  assert.match(source, /MOTION_DURATION_MS\.standard/);
   assert.match(source, /nextIndex > previousIndex \? 'next' : 'previous'/);
   assert.match(source, /Math\.exp\(-distance \/ maxOffset\)/);
   assert.match(source, /clearSwipeVisual\(container\);[\s\S]*?gesture = \{/);
-  assert.match(cssSource, /galactrix-tab-swipe-next var\(--motion-emphasis\)/);
-  assert.match(cssSource, /::view-transition-old\(galactrix-tab-content\)/);
+  assert.match(cssSource, /galactrix-tab-swipe-next var\(--motion-standard\)/);
+  assert.doesNotMatch(source, /startViewTransition|flushSync/);
+  assert.doesNotMatch(
+    cssSource,
+    /::view-transition-old\(galactrix-tab-content\)/,
+  );
+  assert.match(
+    cssSource,
+    /\.page-scroll\[data-tab-swipe-commit='next'\]\s*>\s*\.page-container\s*>\s*\.tabs\s*>\s*\.tabs__panel\s*\{\s*animation:\s*galactrix-tab-swipe-next\s+var\(--motion-standard\)/,
+  );
   assert.match(
     cssSource,
     /transition: transform var\(--motion-standard\) var\(--motion-ease-enter\)/,
@@ -115,9 +123,9 @@ test('phone page and modal gutters use compact responsive spacing', async () => 
     cssSource,
     /\.page-container\s*\{[\s\S]*?@apply[^;]*px-4[^;]*sm:px-6/,
   );
-  assert.match(modalSource, /ui-modal-mobile-header[^"']*px-4/);
-  assert.match(modalSource, /ui-modal-mobile-body[^`]*px-4/);
-  assert.match(modalSource, /ui-modal-mobile-footer[^"']*px-4/);
+  assert.match(modalSource, /ui-modal-mobile-header[^"']*px-3/);
+  assert.match(modalSource, /ui-modal-mobile-body[^`]*px-3/);
+  assert.match(modalSource, /ui-modal-mobile-footer[^"']*px-3/);
 });
 
 test('mobile tab panels align with the page gutter', async () => {

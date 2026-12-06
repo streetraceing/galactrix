@@ -193,6 +193,9 @@ fn collect_sections(
             style_prompt(style),
         );
     }
+    for style in &context.additional_styles {
+        push_section(&mut sections, "style", &priorities.character, "RESPONSE STYLE", style_prompt(style));
+    }
     if let Some(universe) = &context.universe {
         push_section(
             &mut sections,
@@ -869,6 +872,7 @@ mod tests {
             universe: None,
             worldbooks: Vec::new(),
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig {
                 custom_blocks: vec![PromptBlock {
@@ -907,6 +911,7 @@ mod tests {
                 accent: String::new(),
                 updated_at: 0,
             }),
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig::default(),
         };
@@ -943,6 +948,7 @@ mod tests {
                 accent: String::new(),
                 updated_at: 0,
             }),
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig::default(),
         };
@@ -993,6 +999,7 @@ mod tests {
                 "",
                 serde_json::json!({"instructions": "Use short sentences."}),
             )),
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig::default(),
         };
@@ -1023,6 +1030,7 @@ mod tests {
                 }),
             )],
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig::default(),
         };
@@ -1050,6 +1058,7 @@ mod tests {
             universe: None,
             worldbooks: Vec::new(),
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig {
                 custom_blocks: vec![
@@ -1105,6 +1114,7 @@ mod tests {
                 "",
                 serde_json::json!({"instructions": "Be brief."}),
             )),
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig::default(),
         };
@@ -1132,6 +1142,7 @@ mod tests {
             universe: None,
             worldbooks: Vec::new(),
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig {
                 custom_blocks: vec![
@@ -1177,6 +1188,7 @@ mod tests {
             universe: None,
             worldbooks: Vec::new(),
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig {
                 preset_ids: vec!["first-person".into()],
@@ -1241,6 +1253,7 @@ mod tests {
             universe: None,
             worldbooks: Vec::new(),
             character_style: None,
+            additional_styles: Vec::new(),
             prompt_sets: Vec::new(),
             prompt_config: PromptConfig {
                 response_length: "micro".into(),

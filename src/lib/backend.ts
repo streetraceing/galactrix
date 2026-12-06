@@ -443,6 +443,14 @@ export async function testProviderEmbeddings(
   });
 }
 
+export async function fetchProviderFavicon(domain: string) {
+  requireTauri();
+  return invokeBackend<{ mime: string; bytes: number[] } | null>(
+    'fetch_provider_favicon',
+    { domain },
+  );
+}
+
 export async function saveProvider(
   provider: ProviderInput,
   apiKey?: string,

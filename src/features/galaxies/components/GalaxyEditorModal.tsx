@@ -166,7 +166,9 @@ export function GalaxyEditorModal({
   const characterData =
     draft.kind === 'character' ? (draft.data as CharacterData) : null;
   const customStyleMissing = Boolean(
-    characterData?.stylePreset === 'custom' && !characterData.styleItemId,
+    characterData?.stylePreset === 'custom' &&
+    !characterData.styleItemId &&
+    !characterData.additionalStyleIds?.length,
   );
   const canSave = Boolean(draft.name.trim()) && !customStyleMissing;
   const draftKindLabel = t(galaxyKindLabelKeys[draft.kind], { ns: 'common' });
@@ -186,12 +188,13 @@ export function GalaxyEditorModal({
       }
       description={t(galaxyKindDescriptionKeys[draft.kind])}
       size="lg"
-      footer={
+      headerActions={
         <>
           {editing && onListRevisions ? (
             <Button
               variant={showRevisions ? 'secondary' : 'ghost'}
-              className="ui-modal-secondary-action"
+              size="sm"
+              className="min-h-10 max-w-full"
               isPending={revisionsBusy}
               isDisabled={saving}
               onPress={() => void toggleRevisions()}
@@ -205,7 +208,8 @@ export function GalaxyEditorModal({
           {editing && onListFeedback ? (
             <Button
               variant={showHints ? 'secondary' : 'ghost'}
-              className="ui-modal-secondary-action"
+              size="sm"
+              className="min-h-10 max-w-full"
               isPending={hintsBusy}
               isDisabled={saving}
               onPress={() => void toggleHints()}
@@ -216,13 +220,13 @@ export function GalaxyEditorModal({
                 : t('galaxyEditorModal.tuningHints')}
             </Button>
           ) : null}
+        </>
+      }
+      footer={
+        <>
           <Button
             variant="ghost"
-            className={
-              editing && onListRevisions
-                ? 'ui-modal-secondary-action'
-                : 'hidden sm:inline-flex'
-            }
+            className="hidden sm:inline-flex"
             isDisabled={saving}
             onPress={() => onOpenChange(false)}
           >

@@ -301,7 +301,7 @@ function ConversationHeaderComponent({
 
   return (
     <>
-      <header className="conversation-header">
+      <header className="conversation-header relative z-20">
         <div
           className={`mx-auto flex min-h-10 min-w-0 items-center gap-2 ${
             maximized ? 'max-w-5xl' : 'max-w-none'

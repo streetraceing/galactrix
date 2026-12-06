@@ -181,6 +181,7 @@ export function normalizeData(
         definitionSections: normalizeSections(value.definitionSections),
         stylePreset,
         styleItemId: stringValue(value.styleItemId) || undefined,
+        additionalStyleIds: stringArray(value.additionalStyleIds),
         greetingMessage: stringValue(value.greetingMessage) || undefined,
         promptSetIds: stringArray(value.promptSetIds),
       } satisfies CharacterData;

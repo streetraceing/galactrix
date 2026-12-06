@@ -4,6 +4,8 @@ import { Icon } from '../../../components/Icon';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import type { ChatConfigInput, GalaxyItem } from '../../../types';
 import { GalaxySelectField } from './GalaxySelectField';
+import { GalaxyStylesField } from './GalaxyStylesField';
+import { orderedStyleIds } from '../chatConfig';
 import { useTranslation } from 'react-i18next';
 
 function ofKind(items: GalaxyItem[], kind: GalaxyItem['kind']) {
@@ -39,7 +41,8 @@ export function ChatContextPicker({
   const selectedCount =
     Number(Boolean(value.personaId)) +
     Number(Boolean(value.characterId)) +
-    Number(Boolean(value.styleItemId)) +
+    orderedStyleIds(value.styleItemId, value.promptConfig.additionalStyleIds)
+      .length +
     Number(Boolean(value.universeId)) +
     value.worldbookIds.length;
   const worldbookLabel =
@@ -107,12 +110,24 @@ export function ChatContextPicker({
             value={value.characterId}
             onChange={(characterId) => onChange({ ...value, characterId })}
           />
-          <GalaxySelectField
+          <GalaxyStylesField
             label={t('chatContextPicker.responseStyle')}
             placeholder={t('chatContextPicker.useCharacterStyle')}
             items={styles}
-            value={value.styleItemId}
-            onChange={(styleItemId) => onChange({ ...value, styleItemId })}
+            value={orderedStyleIds(
+              value.styleItemId,
+              value.promptConfig.additionalStyleIds,
+            )}
+            onChange={(ids) =>
+              onChange({
+                ...value,
+                styleItemId: ids[0],
+                promptConfig: {
+                  ...value.promptConfig,
+                  additionalStyleIds: ids.slice(1),
+                },
+              })
+            }
           />
           <GalaxySelectField
             label={t('chatContextPicker.universe')}

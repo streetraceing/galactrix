@@ -81,7 +81,57 @@ pub fn normalize_response_with_cleanup(
     if settings.remove_duplicated_tail {
         normalized = remove_duplicated_tail(&normalized);
     }
+    if settings.normalize_quotes || settings.normalize_dashes {
+        normalized = normalize_punctuation(&normalized, settings);
+    }
     normalized.trim().to_owned()
+}
+
+fn normalize_punctuation(content: &str, settings: &crate::models::ResponseCleanupSettings) -> String {
+    let mut result = String::with_capacity(content.len());
+    let mut fence: Option<(char, usize)> = None;
+    let mut inline_ticks = 0;
+    for line in content.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        let marker = trimmed.chars().next().unwrap_or(' ');
+        let count = trimmed.chars().take_while(|c| *c == marker).count();
+        if let Some((kind, length)) = fence {
+            result.push_str(line);
+            if marker == kind && count >= length && trimmed[count..].trim().is_empty() {
+                fence = None;
+            }
+            continue;
+        }
+        if inline_ticks == 0 && matches!(marker, '`' | '~') && count >= 3 {
+            fence = Some((marker, count));
+            result.push_str(line);
+            continue;
+        }
+        if inline_ticks == 0 && (line.starts_with("    ") || line.starts_with('\t')) {
+            result.push_str(line);
+            continue;
+        }
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\\' && inline_ticks == 0 {
+                result.push(c);
+                if let Some(next) = chars.next() { result.push(next); }
+            } else if c == '`' {
+                let mut run = 1;
+                while chars.peek() == Some(&'`') { chars.next(); run += 1; }
+                if inline_ticks == 0 { inline_ticks = run; }
+                else if inline_ticks == run { inline_ticks = 0; }
+                result.extend(std::iter::repeat('`').take(run));
+            } else if inline_ticks == 0 && settings.normalize_quotes && matches!(c, '«' | '»' | '“' | '”' | '„' | '‟' | '＂') {
+                result.push('"');
+            } else if inline_ticks == 0 && settings.normalize_dashes && matches!(c, '—' | '–' | '―') {
+                result.push('-');
+            } else {
+                result.push(c);
+            }
+        }
+    }
+    result
 }
 
 fn collapse_blank_lines(content: &str) -> String {

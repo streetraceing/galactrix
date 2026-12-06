@@ -73,6 +73,7 @@ export type PromptConfig = {
   recentMessageLimit: number;
   responseLength: ResponseLengthMode;
   setIds: string[];
+  additionalStyleIds?: string[];
   presetIds: PromptPresetId[];
   contextPriorities: PromptContextPriorities;
   customBlocks: PromptBlock[];
@@ -229,6 +230,7 @@ export type CharacterData = {
     | 'literary'
     | 'custom';
   styleItemId?: string;
+  additionalStyleIds?: string[];
   promptSetIds: string[];
 };
 
@@ -284,6 +286,7 @@ export type PromptPreviewInput = {
   universe?: GalaxyItemInput;
   worldbooks: GalaxyItemInput[];
   characterStyle?: GalaxyItemInput;
+  additionalStyles?: GalaxyItemInput[];
   promptSets: GalaxyItemInput[];
   promptConfig: PromptConfig;
   rememberedMessages: Message[];
@@ -444,6 +447,8 @@ export type ResponseCleanupSettings = {
   enabled: boolean;
   collapseBlankLines: boolean;
   removeDuplicatedTail: boolean;
+  normalizeQuotes?: boolean;
+  normalizeDashes?: boolean;
 };
 
 export type AiModuleId =
@@ -527,7 +532,15 @@ export type AppSettings = {
   aiModules: AiModuleSettings;
 };
 
+export type ProviderUsage = {
+  providerId?: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  requests: number;
+};
+
 export type UsagePoint = {
+  byProvider?: ProviderUsage[];
   day: number;
   inputTokens: number;
   outputTokens: number;

@@ -159,15 +159,16 @@ fn validate_galaxy_data(connection: &Connection, input: &GalaxyItemInput) -> Com
             validate_optional_galaxy(connection, Some(style_id), "style")?;
         }
 
-        if preset == "custom" {
-            let style_id = input
-                .data
-                .get("styleItemId")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| CommandError::new(keys::GALAXY_SAVED_STYLE_REQUIRED))?;
-            validate_optional_galaxy(connection, Some(style_id), "style")?;
+        let additional = input.data.get("additionalStyleIds").and_then(Value::as_array);
+        if let Some(ids) = additional {
+            for id in ids {
+                let id = id.as_str().unwrap_or_default();
+                validate_optional_galaxy(connection, Some(id), "style")?;
+            }
+        }
+        if preset == "custom" && input.data.get("styleItemId").and_then(Value::as_str).is_none_or(|id| id.trim().is_empty())
+            && additional.is_none_or(|ids| ids.is_empty()) {
+            return Err(CommandError::new(keys::GALAXY_SAVED_STYLE_REQUIRED));
         }
 
         if let Some(ids) = input.data.get("promptSetIds").and_then(Value::as_array) {
@@ -253,6 +254,7 @@ pub(crate) fn delete_galaxy_item(connection: &Connection, id: &str) -> CommandRe
             params![id],
         )?;
         clear_character_style_references(&transaction, id)?;
+        clear_chat_additional_style_references(&transaction, id)?;
     }
     if kind == "prompt-set" {
         clear_prompt_set_references(&transaction, id)?;
@@ -275,17 +277,22 @@ fn clear_character_style_references(connection: &Connection, style_id: &str) -> 
     for (character_id, data_json) in rows {
         let mut data =
             serde_json::from_str::<Value>(&data_json).unwrap_or(Value::Object(Default::default()));
-        let references_style = data
-            .get("styleItemId")
-            .and_then(Value::as_str)
-            .is_some_and(|value| value == style_id);
-        if !references_style {
-            continue;
-        }
-
+        let primary = data.get("styleItemId").and_then(Value::as_str).map(str::to_owned);
+        let mut additional: Vec<Value> = data.get("additionalStyleIds").and_then(Value::as_array).cloned().unwrap_or_default();
+        let before = additional.len();
+        additional.retain(|id| id.as_str() != Some(style_id));
+        let primary_removed = primary.as_deref() == Some(style_id);
+        if !primary_removed && before == additional.len() { continue; }
         if let Some(object) = data.as_object_mut() {
-            object.insert("stylePreset".into(), Value::String("neutral".into()));
-            object.remove("styleItemId");
+            if primary_removed {
+                if additional.is_empty() {
+                    object.remove("styleItemId");
+                    object.insert("stylePreset".into(), Value::String("neutral".into()));
+                } else {
+                    object.insert("styleItemId".into(), additional.remove(0));
+                }
+            }
+            object.insert("additionalStyleIds".into(), Value::Array(additional));
         }
         let updated = serde_json::to_string(&data)?;
         connection.execute(
@@ -294,6 +301,23 @@ fn clear_character_style_references(connection: &Connection, style_id: &str) -> 
         )?;
     }
 
+    Ok(())
+}
+
+fn clear_chat_additional_style_references(connection: &Connection, style_id: &str) -> CommandResult<()> {
+    let mut statement = connection.prepare("SELECT id, style_item_id, prompt_config_json, response_preset FROM chats")?;
+    let chats = statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?)))?.collect::<Result<Vec<_>, _>>()?;
+    drop(statement);
+    for (id, mut primary, raw, legacy) in chats {
+        let mut config = parse_prompt_config(&raw, &legacy);
+        let before = config.additional_style_ids.len();
+        config.additional_style_ids.retain(|value| value != style_id);
+        let promote = primary.is_none() && !config.additional_style_ids.is_empty();
+        if promote { primary = Some(config.additional_style_ids.remove(0)); }
+        if promote || before != config.additional_style_ids.len() {
+            connection.execute("UPDATE chats SET style_item_id = ?1, prompt_config_json = ?2 WHERE id = ?3", params![primary, prompt_config_json(&config)?, id])?;
+        }
+    }
     Ok(())
 }
 

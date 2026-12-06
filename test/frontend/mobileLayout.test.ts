@@ -249,7 +249,7 @@ test('character style settings stay vertical and explain each preset', async () 
     ),
   ]);
 
-  assert.match(editorSource, /<div className="flex flex-col gap-3">/);
+  assert.match(editorSource, /<div className="flex min-w-0 flex-col gap-3">/);
   assert.doesNotMatch(editorSource, /grid gap-4 sm:grid-cols-2/);
   assert.match(editorSource, /preset\.descriptionKey/);
   assert.doesNotMatch(editorSource, /selectedStylePreset\.descriptionKey/);

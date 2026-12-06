@@ -72,6 +72,8 @@ export function createDefaultSettings(): AppSettings {
         enabled: false,
         collapseBlankLines: true,
         removeDuplicatedTail: true,
+        normalizeQuotes: false,
+        normalizeDashes: false,
       },
     },
   };

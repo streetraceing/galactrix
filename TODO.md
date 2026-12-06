@@ -19,6 +19,9 @@ This file is the canonical backlog for product improvements. The planning baseli
 - [ ] **TODO-024 - Add smart reply suggestions.** Show three short suggested replies above the composer based on the latest context, generated locally from recent conversation patterns without a provider call.
 - [ ] **TODO-025 - Add cross-device settings sync via export.** Let users export and import settings (theme, budgets, snippets, generation defaults) as a portable file, separate from the full backup, for quick device migration.
 
+- [ ] **TODO-027 - Validate provider website icons, punctuation cleanup and combined saved styles.** Source implementation targets v1.11.0. Verify favicon fallback and offline behavior, independent cleanup switches, ordered style composition, deletion, preview, cloning and backup restore on Android and desktop.
+- [ ] **TODO-028 - Validate provider-scoped usage and conversation UX.** Source implementation targets v1.11.0. Verify historical/unassigned usage, backup round trips, generation notices, missing-provider recovery, latest-response recency, responsive modal layout and tab motion on 360px and desktop screens before marking complete.
+
 ## Completed
 
 - [x] ~~**TODO-019 - Add message-level translation.** Let users translate any received message into the interface language or a chosen target language via the message menu, showing the translation alongside the original with a clear "translated" badge and a copy action.~~ - Implemented in v1.10.0
