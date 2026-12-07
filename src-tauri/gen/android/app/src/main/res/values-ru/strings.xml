@@ -2,4 +2,6 @@
     <string name="startup_recovery_title">Приложение не отвечает</string>
     <string name="startup_recovery_message">Перезагрузить интерфейс? Сохранённые переписки останутся, но несохранённый текст может быть потерян.</string>
     <string name="startup_recovery_reload">Перезагрузить интерфейс</string>
+    <string name="startup_recovery_no_webview">Не удалось создать интерфейс. Закройте и снова откройте приложение. Сохранённые переписки и настройки останутся.</string>
+    <string name="startup_recovery_close">Закрыть приложение</string>
 </resources>

@@ -16,10 +16,22 @@ internal class StartupRecovery(private val activity: MainActivity) {
   private var reloaded = false
   private var deadline = 0L
   private var dialog: AlertDialog? = null
+  private var runtimeWakeLogged = false
+  private val wakePulse = StartupWakePulse(
+    now = SystemClock::elapsedRealtime,
+    wake = {
+      if (activity.wakeStartupRuntime() && !runtimeWakeLogged) {
+        runtimeWakeLogged = true
+        Log.i(TAG, "Native Tao event loop wake available")
+      }
+    },
+    schedule = { delay, task -> handler.postDelayed({ task() }, delay) },
+  )
 
   fun attach(view: WebView) {
     stopMonitoring()
     webView = view
+    Log.d(TAG, "WebView attached")
     reloaded = false
     if (foreground) monitor()
   }
@@ -48,19 +60,28 @@ internal class StartupRecovery(private val activity: MainActivity) {
 
   private fun monitor(notifyResume: Boolean = true) {
     stopMonitoring()
-    val view = webView ?: return
+    val view = webView
     if (!foreground || activity.isFinishing || activity.isDestroyed) return
     val ticket = epoch
-    Log.d(TAG, "Monitoring foreground startup")
+    runtimeWakeLogged = false
+    Log.d(TAG, "Monitoring foreground startup; WebView attached=${view != null}")
     deadline = SystemClock.elapsedRealtime() + STARTUP_LIMIT_MS
-    // If even evaluateJavascript cannot answer, do not assume the chat is safe to reload.
+    // Run independently of the JS probe. In particular, a lost native event
+    // can prevent the WebView from being attached or an IPC reply from arriving.
+    wakePulse.start(deadline) { isCurrent(ticket, view) }
     handler.postDelayed({
-      if (isCurrent(ticket, view)) showRecovery(view, "WebView probe did not complete")
+      if (isCurrent(ticket, view)) {
+        val reason = if (view == null) "WebView was not attached" else "WebView probe did not complete"
+        showRecovery(view, reason)
+      }
     }, STARTUP_LIMIT_MS + PROBE_GRACE_MS)
-    probe(view, ticket, notifyResume)
+    if (view != null) {
+      if (notifyResume) probe(view, ticket, true)
+      else handler.postDelayed({ probe(view, ticket, false) }, PROBE_INTERVAL_MS)
+    }
   }
 
-  private fun isCurrent(ticket: Int, view: WebView): Boolean =
+  private fun isCurrent(ticket: Int, view: WebView?): Boolean =
     foreground && ticket == epoch && webView === view &&
       !activity.isFinishing && !activity.isDestroyed
 
@@ -76,6 +97,12 @@ internal class StartupRecovery(private val activity: MainActivity) {
           Log.i(TAG, "WebView ready")
           reloaded = false
           stopMonitoring()
+          // A ready page can resume before the Android lifecycle queue has
+          // settled. Give pending replies a short wake window without reloading.
+          val readyTicket = epoch
+          wakePulse.start(SystemClock.elapsedRealtime() + READY_WAKE_MS) {
+            isCurrent(readyTicket, view)
+          }
         }
         "\"error\"" -> stopMonitoring() // The existing application error screen owns retry.
         "\"timeout\"" -> {
@@ -119,27 +146,32 @@ internal class StartupRecovery(private val activity: MainActivity) {
     reloaded = true
     stopMonitoring()
     view.reload()
-    // Let navigation begin before reading a marker from the old document.
-    val ticket = epoch
-    handler.postDelayed({
-      if (isCurrent(ticket, view)) monitor(notifyResume = false)
-    }, PROBE_INTERVAL_MS)
+    // Re-wake the event loop immediately; delay only the old-document probe.
+    monitor(notifyResume = false)
   }
 
-  private fun showRecovery(view: WebView, reason: String) {
-    Log.w(TAG, reason)
+  private fun showRecovery(view: WebView?, reason: String) {
+    Log.w(TAG, "$reason; native wake available=$runtimeWakeLogged")
     stopMonitoring()
     if (!foreground || activity.isFinishing || activity.isDestroyed) return
-    dialog = AlertDialog.Builder(activity)
+    val builder = AlertDialog.Builder(activity)
       .setTitle(R.string.startup_recovery_title)
-      .setMessage(R.string.startup_recovery_message)
-      .setPositiveButton(R.string.startup_recovery_reload) { _, _ ->
-        if (foreground && webView === view && !activity.isFinishing && !activity.isDestroyed) {
-          reload(view)
+    if (view == null) {
+      builder.setMessage(R.string.startup_recovery_no_webview)
+        .setPositiveButton(R.string.startup_recovery_close) { _, _ ->
+          if (foreground && webView == null && !activity.isFinishing && !activity.isDestroyed) {
+            activity.finishAndRemoveTask()
+          }
         }
-      }
-      .setNegativeButton(android.R.string.cancel, null)
-      .show()
+    } else {
+      builder.setMessage(R.string.startup_recovery_message)
+        .setPositiveButton(R.string.startup_recovery_reload) { _, _ ->
+          if (foreground && webView === view && !activity.isFinishing && !activity.isDestroyed) {
+            reload(view)
+          }
+        }
+    }
+    dialog = builder.setNegativeButton(android.R.string.cancel, null).show()
   }
 
   private companion object {
@@ -148,5 +180,6 @@ internal class StartupRecovery(private val activity: MainActivity) {
     const val STARTUP_LIMIT_MS = 35_000L
     const val PROBE_GRACE_MS = 3_000L
     const val PROBE_INTERVAL_MS = 1_000L
+    const val READY_WAKE_MS = 1_000L
   }
 }

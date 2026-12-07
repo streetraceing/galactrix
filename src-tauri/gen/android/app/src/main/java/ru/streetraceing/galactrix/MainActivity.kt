@@ -15,6 +15,9 @@ class MainActivity : TauriActivity() {
   private val startupRecovery = StartupRecovery(this)
 
   private external fun initializeRustlsPlatformVerifier(context: Context)
+  private external fun wakeStartupEventLoop(): Boolean
+
+  internal fun wakeStartupRuntime(): Boolean = wakeStartupEventLoop()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     System.loadLibrary("galactrix_lib")

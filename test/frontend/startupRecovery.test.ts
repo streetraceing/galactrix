@@ -398,3 +398,51 @@ test('startup phase follows the controller state and is published only by the vi
     /startupPhase: loading \? 'loading' : \(startupFailure\?\.phase \?\? 'ready'\)/,
   );
 });
+
+test('Android wakes the native Tao event loop independently of startup IPC and WebView attachment', () => {
+  const root =
+    'src-tauri/gen/android/app/src/main/java/ru/streetraceing/galactrix/';
+  const recovery = read(`${root}StartupRecovery.kt`);
+  const activity = read(`${root}MainActivity.kt`);
+  const native = read('src-tauri/src/android_startup.rs');
+  const entry = read('src-tauri/src/lib.rs');
+  const monitor = recovery.slice(
+    recovery.indexOf('private fun monitor('),
+    recovery.indexOf('private fun isCurrent('),
+  );
+  assert.match(native, /OnceLock<ForeignLooper>/);
+  assert.match(native, /ForeignLooper::for_thread\(\)/);
+  assert.match(native, /EVENT_LOOP\.get\(\)[\s\S]*?looper\.wake\(\)/);
+  assert.match(
+    native,
+    /Java_ru_streetraceing_galactrix_MainActivity_wakeStartupEventLoop/,
+  );
+  assert.match(
+    activity,
+    /private external fun wakeStartupEventLoop\(\): Boolean/,
+  );
+  assert.match(
+    entry,
+    /\.build\(tauri::generate_context!\(\)\)[\s\S]*?android_startup::capture_event_loop\(\);\s*app\.run\(/,
+  );
+  assert.match(recovery, /activity\.wakeStartupRuntime\(\)/);
+  assert.match(
+    monitor,
+    /wakePulse\.start\(deadline\)\s*\{\s*isCurrent\(ticket, view\)\s*\}/,
+  );
+  assert.doesNotMatch(monitor, /webView\s*\?:\s*return/);
+  assert.ok(monitor.indexOf('wakePulse.start') < monitor.indexOf('probe(view'));
+  assert.match(monitor, /showRecovery\(view, reason\)/);
+  assert.match(recovery, /if \(view == null\)[\s\S]*?finishAndRemoveTask\(\)/);
+  const pulse = read(`${root}StartupWakePulse.kt`);
+  assert.match(pulse, /if \(!isCurrent\(\) \|\| now\(\) >= deadline\) return/);
+  assert.match(pulse, /wake\(\)[\s\S]*?schedule\(INTERVAL_MS, ::pulse\)/);
+  assert.match(
+    read('src-tauri/Cargo.toml'),
+    /ndk = \{ version = "0\.9", default-features = false \}/,
+  );
+  assert.match(
+    read('src-tauri/Cargo.lock'),
+    /name = "ndk"\s*version = "0\.9\.0"/,
+  );
+});

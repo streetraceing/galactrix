@@ -1710,6 +1710,7 @@ dependencies = [
  "futures-util",
  "jni 0.22.4",
  "keyring",
+ "ndk",
  "reqwest",
  "rusqlite",
  "rustls-platform-verifier",
