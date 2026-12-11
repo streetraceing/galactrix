@@ -84,5 +84,13 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - name: Test Gradle repository fallback
+        run: bash .github/scripts/test-gradle-mirror.sh
+      - name: Install Gradle Maven Central fallback
+        shell: bash
+        run: |
+          INIT_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$INIT_DIR"
+          cp .github/scripts/maven-central-mirror.init.gradle "$INIT_DIR/galactrix-maven-central.gradle"
       - name: Build Android through Tauri
         run: bash .github/scripts/retry-gradle-build.sh npm run tauri:build:android:ci

@@ -162,6 +162,12 @@ jobs:
           if [[ -z "${ANDROID_KEY_PASSWORD:-}" ]]; then
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           fi
+      - name: Install Gradle Maven Central fallback
+        shell: bash
+        run: |
+          INIT_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$INIT_DIR"
+          cp .github/scripts/maven-central-mirror.init.gradle "$INIT_DIR/galactrix-maven-central.gradle"
       - name: Build signed Android APK and AAB
         run: >-
           bash .github/scripts/retry-gradle-build.sh

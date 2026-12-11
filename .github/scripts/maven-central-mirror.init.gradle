@@ -1,0 +1,26 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// CI only: replace Maven Central in place so a 429 cannot prevent fallback.
+// This also applies to repositories declared by Tauri's Android subprojects.
+if (System.getenv('GALACTRIX_MAVEN_CENTRAL_MIRROR') == '1') {
+    def central = 'https://repo.maven.apache.org/maven2'
+    def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+    def useMirror = { repositories ->
+        repositories.withType(MavenArtifactRepository).all { repository ->
+            if (repository.url?.toString()?.replaceAll('/+$', '') == central) {
+                repository.setUrl(mirror)
+            }
+        }
+    }
+
+    gradle.beforeSettings { settings ->
+        useMirror(settings.pluginManagement.repositories)
+        useMirror(settings.dependencyResolutionManagement.repositories)
+    }
+    gradle.projectsLoaded { currentGradle ->
+        currentGradle.rootProject.allprojects { project ->
+            useMirror(project.buildscript.repositories)
+            useMirror(project.repositories)
+        }
+    }
+}
