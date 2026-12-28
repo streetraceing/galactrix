@@ -1,6 +1,7 @@
 import { Button, Chip, Dropdown, Label, SearchField } from '@heroui/react';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { OrbitArt } from '../../../components/ui/OrbitArt';
 import { Icon } from '../../../components/Icon';
 import { ContextSelectionToolbar } from '../../../components/ui/ContextSelectionToolbar';
 import { TooltipIconButton } from '../../../components/ui/TooltipIconButton';
@@ -14,7 +15,7 @@ import { searchChats } from '../chatSearch';
 
 function ChatSidebarComponent({
   chats,
-  messages,
+  messagesByChat,
   galaxyItems,
   providers,
   activeChatId,
@@ -39,7 +40,7 @@ function ChatSidebarComponent({
   onArchiveModeChange,
 }: {
   chats: Chat[];
-  messages: Message[];
+  messagesByChat: ReadonlyMap<string, readonly Message[]>;
   galaxyItems: GalaxyItem[];
   providers: Provider[];
   activeChatId: string;
@@ -65,7 +66,7 @@ function ChatSidebarComponent({
 }) {
   const { t } = useTranslation('chats');
   const [query, setQuery] = useState('');
-  const [collectionId, setCollectionId] = useState('all');
+  const [requestedCollection, setCollectionId] = useState('all');
   const characters = useMemo(
     () => galaxyItems.filter((item) => item.kind === 'character'),
     [galaxyItems],
@@ -89,30 +90,24 @@ function ChatSidebarComponent({
         characters,
         providers,
         generatingChatIds,
-      }),
+      }).filter(
+        (collection) => collection.kind === 'all' || collection.count > 0,
+      ),
     [generatingChatIds, providers, scopedChats, characters],
   );
+  const collectionId =
+    !archiveMode && collections.some(({ id }) => id === requestedCollection)
+      ? requestedCollection
+      : 'all';
   const collectionChats = useMemo(
     () => chatsInCollection(scopedChats, collectionId, generatingChatIds),
     [collectionId, generatingChatIds, scopedChats],
   );
   const deferredQuery = useDeferredValue(query);
   const searchResults = useMemo(
-    () => searchChats(collectionChats, messages, deferredQuery),
-    [collectionChats, deferredQuery, messages],
+    () => searchChats(collectionChats, messagesByChat, deferredQuery),
+    [collectionChats, deferredQuery, messagesByChat],
   );
-  const filteredChats = useMemo(
-    () => searchResults.map((result) => result.chat),
-    [searchResults],
-  );
-  const matchPreviewByChat = useMemo(
-    () =>
-      new Map(
-        searchResults.map((result) => [result.chat.id, result.matchPreview]),
-      ),
-    [searchResults],
-  );
-
   const collectionLabel = (
     collection: ReturnType<typeof listChatCollections>[number],
   ): string => {
@@ -198,7 +193,7 @@ function ChatSidebarComponent({
               aria-label={t('chatSidebar.quickCreate')}
             >
               <Icon name="plus" className="size-5" />
-              <span className="hidden text-sm min-[390px]:inline">
+              <span className="chat-create-label text-sm">
                 {t('chatSidebar.create')}
               </span>
               <Icon name="chevron" className="size-3.5 rotate-90" />
@@ -267,12 +262,12 @@ function ChatSidebarComponent({
               onKeyDown={(event) => {
                 if (
                   event.key !== 'Enter' ||
-                  !filteredChats[0] ||
+                  !searchResults[0] ||
                   selectionActive
                 )
                   return;
                 event.preventDefault();
-                onSelect(filteredChats[0].id);
+                onSelect(searchResults[0].chat.id);
               }}
             />
             <SearchField.ClearButton
@@ -286,36 +281,29 @@ function ChatSidebarComponent({
         <div
           role="tablist"
           aria-label={t('chatSidebar.collectionsLabel')}
-          className="scrollbar-thin flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2"
+          className="chat-collections scrollbar-thin flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-2"
         >
-          {collections
-            .filter(
-              (collection) =>
-                collection.kind === 'all' ||
-                collection.kind === 'generating' ||
-                collection.count > 0,
-            )
-            .map((collection) => {
-              const isActive = collection.id === collectionId;
-              const label = collectionLabel(collection);
-              return (
-                <button
-                  key={collection.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setCollectionId(collection.id)}
-                  className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-3 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus ${
-                    isActive
-                      ? 'border-accent bg-accent/15 text-accent'
-                      : 'border-default bg-transparent text-muted hover:bg-surface'
-                  }`}
-                >
-                  {label}
-                  <span className="ml-1.5 opacity-70">{collection.count}</span>
-                </button>
-              );
-            })}
+          {collections.map((collection) => {
+            const isActive = collection.id === collectionId;
+            const label = collectionLabel(collection);
+            return (
+              <button
+                key={collection.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setCollectionId(collection.id)}
+                className={`inline-flex shrink-0 cursor-pointer items-center rounded-full border px-3 py-1.5 min-h-10 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus ${
+                  isActive
+                    ? 'border-transparent bg-accent/15 text-foreground'
+                    : 'border-default bg-transparent text-muted hover:bg-surface'
+                }`}
+              >
+                {label}
+                <span className="ml-1.5 opacity-70">{collection.count}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -360,11 +348,11 @@ function ChatSidebarComponent({
       />
 
       <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pb-3">
-        {filteredChats.map((chat) => (
+        {searchResults.map(({ chat, matchPreview }) => (
           <ChatListItem
             key={chat.id}
             chat={chat}
-            matchPreview={matchPreviewByChat.get(chat.id)}
+            matchPreview={matchPreview}
             character={
               chat.characterId ? characterById.get(chat.characterId) : undefined
             }
@@ -377,9 +365,10 @@ function ChatSidebarComponent({
             onStartSelection={onStartSelection}
           />
         ))}
-        {filteredChats.length === 0 ? (
+        {searchResults.length === 0 ? (
           <div className="grid flex-1 place-items-center px-4 text-center">
             <div>
+              <OrbitArt className="mx-auto mb-2 w-full max-w-56" />
               <p className="text-sm font-medium">
                 {archiveMode
                   ? t('chatSidebar.archiveEmpty')
@@ -390,6 +379,15 @@ function ChatSidebarComponent({
                   ? t('chatSidebar.archiveEmptyDescription')
                   : t('chatSidebar.changeTheQueryOrCreateANewChat')}
               </p>
+              {!archiveMode && !scopedChats.length ? (
+                <Button
+                  className="mt-4 min-h-11 w-full"
+                  onPress={() => onNewChat()}
+                >
+                  <Icon name="plus" className="size-4" />
+                  {t('chatSetupModal.newChat')}
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : null}

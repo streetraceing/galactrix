@@ -12,6 +12,7 @@ export function pruneContextSelection(
   current: Set<string>,
   availableIds: Iterable<string>,
 ) {
+  if (!current.size) return current;
   const available = new Set(availableIds);
   const next = new Set([...current].filter((id) => available.has(id)));
   return next.size === current.size ? current : next;
@@ -19,11 +20,10 @@ export function pruneContextSelection(
 
 export function useContextSelection(availableIds: readonly string[]) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const availableKey = availableIds.join('\u0000');
 
   useEffect(() => {
     setSelectedIds((current) => pruneContextSelection(current, availableIds));
-  }, [availableKey, availableIds]);
+  }, [availableIds]);
 
   const clear = useCallback(() => setSelectedIds(new Set()), []);
   const start = useCallback((id: string) => {
@@ -39,7 +39,7 @@ export function useContextSelection(availableIds: readonly string[]) {
   }, []);
   const selectAll = useCallback(() => {
     setSelectedIds(new Set(availableIds));
-  }, [availableKey, availableIds]);
+  }, [availableIds]);
 
   useMobileBackEntry(selectedIds.size > 0, clear);
 

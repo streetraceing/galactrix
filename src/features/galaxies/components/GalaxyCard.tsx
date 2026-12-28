@@ -20,6 +20,7 @@ import { galaxyItemDetails } from '../summary';
 export function GalaxyCard({
   item,
   onEdit,
+  onStartChat,
   onDuplicate,
   onDelete,
   selectionActive,
@@ -29,6 +30,7 @@ export function GalaxyCard({
 }: {
   item: GalaxyItem;
   onEdit: () => void;
+  onStartChat: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   selectionActive: boolean;
@@ -110,6 +112,12 @@ export function GalaxyCard({
           {selected ? t('selection.remove') : t('selection.select')}
         </ContextMenuItem>
         <ContextMenuSeparator />
+        {item.kind === 'character' ? (
+          <ContextMenuItem onClick={onStartChat} className="min-h-10">
+            <Icon name="chats" className="size-4" />
+            {t('galaxyCard.startChat')}
+          </ContextMenuItem>
+        ) : null}
         <ContextMenuItem onClick={onEdit}>
           <Icon name="edit" className="size-4" /> {t('galaxyCard.edit')}
         </ContextMenuItem>

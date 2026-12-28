@@ -1,11 +1,34 @@
+import { requestChatQuickCreate } from '../lib/chatQuickCreate';
+import { lazy } from 'react';
 import { ChatsScreen } from '../features/chats/ChatsScreen';
-import { SetupWizard } from '../features/setup/SetupWizard';
-import { GalaxiesScreen } from '../features/galaxies/GalaxiesScreen';
-import { ProfileScreen } from '../features/profile/ProfileScreen';
-import { SettingsScreen } from '../features/settings/SettingsScreen';
-import { TelescopeScreen } from '../features/telescope/TelescopeScreen';
 import type { useAppController } from './useAppController';
 import { getResponseLocale } from '../i18n';
+
+const GalaxiesScreen = lazy(() =>
+  import('../features/galaxies/GalaxiesScreen').then((module) => ({
+    default: module.GalaxiesScreen,
+  })),
+);
+const ProfileScreen = lazy(() =>
+  import('../features/profile/ProfileScreen').then((module) => ({
+    default: module.ProfileScreen,
+  })),
+);
+const SettingsScreen = lazy(() =>
+  import('../features/settings/SettingsScreen').then((module) => ({
+    default: module.SettingsScreen,
+  })),
+);
+const TelescopeScreen = lazy(() =>
+  import('../features/telescope/TelescopeScreen').then((module) => ({
+    default: module.TelescopeScreen,
+  })),
+);
+const SetupWizard = lazy(() =>
+  import('../features/setup/SetupWizard').then((module) => ({
+    default: module.SetupWizard,
+  })),
+);
 
 type Controller = ReturnType<typeof useAppController>;
 
@@ -108,6 +131,10 @@ export function AppScreenRouter({
     return (
       <GalaxiesScreen
         items={snapshot.galaxyItems}
+        onStartChat={(id) => {
+          requestChatQuickCreate(id);
+          controller.navigate('chats');
+        }}
         onSave={controller.saveGalaxyItem}
         onImport={controller.importGalaxyLibrary}
         onDelete={controller.removeGalaxyItem}

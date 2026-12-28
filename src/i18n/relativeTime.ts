@@ -1,5 +1,7 @@
 import type { AppLocale } from './resources';
 
+const formatters = new Map<AppLocale, Intl.RelativeTimeFormat>();
+
 export function formatRelativeTimeForLocale(
   timestampSeconds: number,
   nowSeconds: number,
@@ -7,10 +9,14 @@ export function formatRelativeTimeForLocale(
 ) {
   const elapsedSeconds = timestampSeconds - nowSeconds;
   const absoluteSeconds = Math.abs(elapsedSeconds);
-  const formatter = new Intl.RelativeTimeFormat(locale, {
-    numeric: 'auto',
-    style: 'short',
-  });
+  let formatter = formatters.get(locale);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(locale, {
+      numeric: 'auto',
+      style: 'short',
+    });
+    formatters.set(locale, formatter);
+  }
 
   if (absoluteSeconds < 60) return formatter.format(0, 'second');
   if (absoluteSeconds < 3_600) {

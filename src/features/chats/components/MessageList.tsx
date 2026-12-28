@@ -28,6 +28,7 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '../../../components/ui/context-menu';
+import { OrbitArt } from '../../../components/ui/OrbitArt';
 import { MarkdownContent } from '../../../components/ui/MarkdownContent';
 import { UiModal } from '../../../components/ui/UiModal';
 import { errorMessage } from '../../../lib/errors';
@@ -49,6 +50,7 @@ import type {
   Provider,
 } from '../../../types';
 import { MessageContextInspectorModal } from './MessageContextInspectorModal';
+import { ConversationIndex } from './ConversationIndex';
 import { findMessageMatches } from '../findInChat';
 import { TranslateMessageModal } from './TranslateMessageModal';
 import { MessageRevisionsModal } from './MessageRevisionsModal';
@@ -1197,6 +1199,7 @@ function MessageListComponent({
   const [revisionsMessageId, setRevisionsMessageId] = useState<string | null>(
     null,
   );
+  const [indexOpen, setIndexOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const handledFindRequestRef = useRef(0);
   const [findQuery, setFindQuery] = useState('');
@@ -2500,23 +2503,40 @@ function MessageListComponent({
   ]);
 
   const historyMessage = useMemo(
-    () => messages.find((message) => message.id === historyMessageId) ?? null,
+    () =>
+      historyMessageId
+        ? (messages.find((message) => message.id === historyMessageId) ?? null)
+        : null,
     [historyMessageId, messages],
   );
   const inspectMessage = useMemo(
-    () => messages.find((message) => message.id === inspectMessageId) ?? null,
+    () =>
+      inspectMessageId
+        ? (messages.find((message) => message.id === inspectMessageId) ?? null)
+        : null,
     [inspectMessageId, messages],
   );
   const compareMessage = useMemo(
-    () => messages.find((message) => message.id === compareMessageId) ?? null,
+    () =>
+      compareMessageId
+        ? (messages.find((message) => message.id === compareMessageId) ?? null)
+        : null,
     [compareMessageId, messages],
   );
   const revisionsMessage = useMemo(
-    () => messages.find((message) => message.id === revisionsMessageId) ?? null,
+    () =>
+      revisionsMessageId
+        ? (messages.find((message) => message.id === revisionsMessageId) ??
+          null)
+        : null,
     [revisionsMessageId, messages],
   );
   const translateMessage = useMemo(
-    () => messages.find((message) => message.id === translateMessageId) ?? null,
+    () =>
+      translateMessageId
+        ? (messages.find((message) => message.id === translateMessageId) ??
+          null)
+        : null,
     [translateMessageId, messages],
   );
   const findMatches = useMemo(
@@ -2524,7 +2544,10 @@ function MessageListComponent({
     [findOpen, findQuery, messages],
   );
   const selectedMessages = useMemo(
-    () => messages.filter((message) => selectedMessageIds.has(message.id)),
+    () =>
+      selectedMessageIds.size
+        ? messages.filter((message) => selectedMessageIds.has(message.id))
+        : [],
     [messages, selectedMessageIds],
   );
 
@@ -2791,11 +2814,12 @@ function MessageListComponent({
       followBottomRef.current = false;
       nearBottomRef.current = false;
 
-      if (!virtualizationEnabled) {
-        const mounted = scroller.querySelector(
-          `[data-message-id="${CSS.escape(messageId)}"]`,
-        );
-        mounted?.scrollIntoView({
+      const mounted = scroller.querySelector(
+        `[data-message-id="${CSS.escape(messageId)}"]`,
+      );
+      if (mounted) {
+        pendingFindJumpRef.current = null;
+        mounted.scrollIntoView({
           block: 'center',
           behavior: animationsEnabled() ? 'smooth' : 'auto',
         });
@@ -2834,7 +2858,6 @@ function MessageListComponent({
       virtualLayoutKey,
       virtualMinimumItems,
       virtualOverscan,
-      virtualizationEnabled,
     ],
   );
 
@@ -2856,6 +2879,7 @@ function MessageListComponent({
   );
 
   const closeFind = useCallback(() => {
+    setIndexOpen(false);
     setFindOpen(false);
     setFindQuery('');
     setFindIndex(0);
@@ -3212,6 +3236,11 @@ function MessageListComponent({
                               </div>
                               <Surface
                                 variant={isUser ? 'tertiary' : 'default'}
+                                data-speaker={
+                                  readingMode || isSelected || showsTypingBubble
+                                    ? undefined
+                                    : message.role
+                                }
                                 data-typing={showsTypingBubble || undefined}
                                 style={
                                   showsTypingBubble
@@ -3380,9 +3409,7 @@ function MessageListComponent({
             {messages.length === 0 && !sending ? (
               <div className="grid min-h-[50vh] place-items-center text-center">
                 <div className="max-w-md">
-                  <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-accent/10 text-accent">
-                    <Icon name="chats" className="size-6" />
-                  </span>
+                  <OrbitArt className="mx-auto w-full max-w-72 text-accent" />
                   <h3 className="mt-4 text-lg font-semibold">
                     {t('messageList.startTheConversation')}
                   </h3>
@@ -3415,14 +3442,14 @@ function MessageListComponent({
         {findOpen ? (
           <div
             role="search"
-            className="motion-floating-enter absolute left-1/2 top-3 z-30 w-[min(26rem,calc(100%-1.5rem))] -translate-x-1/2"
+            className="motion-floating-enter absolute left-1/2 top-3 z-30 w-[min(36rem,calc(100%-1.5rem))] -translate-x-1/2"
           >
-            <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-2xl border border-separator bg-overlay p-2 shadow-overlay sm:flex-nowrap">
+            <div className="flex min-w-0 flex-wrap items-center gap-1 rounded-2xl border border-separator bg-overlay p-2 shadow-overlay">
               <Input
                 aria-label={t('messageList.findInChat')}
                 autoComplete="off"
                 autoFocus
-                className="min-w-0 flex-1 basis-full sm:basis-0"
+                className="min-w-0 flex-1 basis-full sm:basis-40"
                 fullWidth
                 variant="secondary"
                 value={findQuery}
@@ -3442,6 +3469,21 @@ function MessageListComponent({
                   goToFindMatch(event.shiftKey ? findIndex - 1 : findIndex + 1);
                 }}
               />
+              <Button
+                size="sm"
+                variant="tertiary"
+                className="min-h-10 min-w-10 shrink-0"
+                aria-label={t('index.title')}
+                onPress={() => {
+                  closeFind();
+                  setIndexOpen(true);
+                }}
+              >
+                <Icon name="book" className="size-4" />
+                <span className={findQuery ? 'hidden sm:inline' : ''}>
+                  {t('index.short')}
+                </span>
+              </Button>
               <span
                 aria-live="polite"
                 className="shrink-0 text-xs tabular-nums text-muted"
@@ -3497,6 +3539,19 @@ function MessageListComponent({
         ) : null}
       </div>
 
+      {indexOpen && viewActive ? (
+        <ConversationIndex
+          messages={messages}
+          onClose={() => setIndexOpen(false)}
+          onJump={(position) => {
+            const message = messages[position];
+            if (!message) return;
+            setIndexOpen(false);
+            scrollToMessageIndex(position, message.id);
+            flashFindMatch(message.id);
+          }}
+        />
+      ) : null}
       <MessageEditModal
         key={editing?.id ?? 'closed'}
         message={editing}

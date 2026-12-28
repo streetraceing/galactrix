@@ -60,15 +60,17 @@ export function ChatTagsModal({
   }, [isOpen]);
 
   const allTags = useMemo(() => {
+    if (!isOpen) return [];
     const tags = new Set<string>();
     for (const chat of chats) for (const tag of chat.tags) tags.add(tag);
     return [...tags].sort((a, b) => a.localeCompare(b));
-  }, [chats]);
+  }, [chats, isOpen]);
 
-  const targets = useMemo(
-    () => chats.filter((chat) => chatIds.includes(chat.id)),
-    [chatIds, chats],
-  );
+  const targets = useMemo(() => {
+    if (!isOpen) return [];
+    const ids = new Set(chatIds);
+    return chats.filter((chat) => ids.has(chat.id));
+  }, [chatIds, chats, isOpen]);
 
   const addNewTag = () => {
     const tag = newTag.trim();

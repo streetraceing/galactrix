@@ -8,14 +8,18 @@ import { restoredScrollTop } from '../lib/scaleScroll';
 const MIN_INTERFACE_SCALE = 0.8;
 const MAX_INTERFACE_SCALE = 1.5;
 
-export function useApplicationPreferences(settings: AppSettings) {
+export function useApplicationPreferences(
+  settings: AppSettings,
+  ready: boolean,
+) {
   const { setTheme } = useTheme();
 
   useEffect(() => {
+    if (!ready) return;
     setTheme(settings.themeMode);
     document.documentElement.dataset.themeVariant = settings.themeVariant;
     writeStorageItem('galactrix-theme-variant', settings.themeVariant);
-  }, [setTheme, settings.themeMode, settings.themeVariant]);
+  }, [ready, setTheme, settings.themeMode, settings.themeVariant]);
 
   useEffect(() => {
     setLanguagePreference(settings.language);

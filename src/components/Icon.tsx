@@ -12,6 +12,7 @@ export type IconName =
   | 'telescope'
   | 'profile'
   | 'plus'
+  | 'sort'
   | 'search'
   | 'send'
   | 'sparkles'
@@ -65,6 +66,7 @@ const paths = createIconPaths();
 
 function createIconPaths(): Record<IconName, ReactNode> {
   return {
+    sort: <path d="M7 4v16m-4-4 4 4 4-4M13 5h8m-8 5h6m-6 5h4" />,
     chats: (
       <>
         <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />

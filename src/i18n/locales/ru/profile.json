@@ -178,5 +178,9 @@
   "usageTimeline.showPreviousPeriod": "Показать предыдущий период",
   "usageTimeline.statisticsWillAppearAfterTheFirstModelRequest": "Статистика появится после первого запроса к модели.",
   "usageTimeline.today": "Сегодня",
-  "usageTimeline.tokens": "Токенов"
+  "usageTimeline.tokens": "Токенов",
+  "activity.title": "Календарь активности",
+  "activity.summary": "Активных дней {{active}} из {{total}}. Рекорд за этот период - {{longest}} дн.",
+  "activity.hint": "Чем ярче день, тем больше запросов. Выберите дату, чтобы увидеть расход по UTC.",
+  "activity.detail": "{{date}} · запросов {{requests}} · токенов {{tokens}}"
 }

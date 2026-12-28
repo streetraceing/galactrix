@@ -11,7 +11,23 @@
     <script>
       (() => {
         const modes = new Set(['light', 'dark', 'system']);
-        const variants = new Set(['default', 'lavender', 'discord', 'spotify']);
+        const variants = new Set([
+          'default',
+          'lavender',
+          'discord',
+          'spotify',
+          'mint',
+          'uber',
+          'rabbit',
+          'catppuccin',
+          'tokyo-night',
+          'nord',
+          'dracula',
+          'rose-pine',
+          'gruvbox',
+          'solarized',
+          'monochrome',
+        ]);
         const savedMode = localStorage.getItem('galactrix-theme-mode');
         const mode = modes.has(savedMode) ? savedMode : 'system';
         const resolvedMode =

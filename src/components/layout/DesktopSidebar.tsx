@@ -9,6 +9,7 @@ import {
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import type { TabId } from '../../types';
 import { Icon } from '../Icon';
+import { OrbitArt } from '../ui/OrbitArt';
 import { AppAvatar } from '../ui/AppAvatar';
 import { AppTooltip } from '../ui/AppTooltip';
 
@@ -52,6 +53,7 @@ function SidebarButton({
       fullWidth
       variant={active ? 'secondary' : 'ghost'}
       className={`${sidebarButtonClass}`}
+      aria-current={active ? 'page' : undefined}
       aria-label={label}
       onPress={onPress}
     >
@@ -147,6 +149,7 @@ export function DesktopSidebar({
           />
         ))}
       </nav>
+      {!compact ? <OrbitArt className="nav-orbit" /> : null}
 
       <div className="grid shrink-0 grid-cols-1 auto-rows-10 gap-1 overflow-hidden p-2 contain-[layout_paint]">
         {!forcedCompact ? (

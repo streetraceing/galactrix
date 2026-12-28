@@ -1,5 +1,5 @@
 import { Spinner } from '@heroui/react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isMobilePlatform } from '../../lib/platform';
 import { useMobileKeyboardVisibility } from '../../hooks/useMobileKeyboardVisibility';
@@ -147,7 +147,15 @@ export function ApplicationFrame({
             onCancel={onCancelGeneration}
           />
           <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-            {children}
+            <Suspense
+              fallback={
+                <div className="grid flex-1 place-items-center">
+                  <Spinner aria-label={t('applicationFrame.loading')} />
+                </div>
+              }
+            >
+              {children}
+            </Suspense>
           </div>
           {isMobile && mobileNavigationVisible && !mobileKeyboardVisible ? (
             <MobileBottomNavigation

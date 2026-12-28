@@ -30,7 +30,7 @@ function matchSnippet(content: string, normalizedQuery: string) {
 
 export function searchChats(
   chats: readonly Chat[],
-  messages: readonly Message[],
+  messages: readonly Message[] | ReadonlyMap<string, readonly Message[]>,
   query: string,
 ): ChatSearchResult[] {
   const normalizedQuery = normalizeSearchText(query);
@@ -38,10 +38,10 @@ export function searchChats(
     return chats.map((chat) => ({ chat, score: 0 }));
   }
   const tokens = normalizedQuery.split(' ').filter(Boolean);
-  const messagesByChat = groupMessagesByChat(
-    messages,
-    new Set(chats.map((chat) => chat.id)),
-  );
+  const messagesByChat =
+    'get' in messages
+      ? messages
+      : groupMessagesByChat(messages, new Set(chats.map((chat) => chat.id)));
 
   return chats
     .map((chat): ChatSearchResult | null => {

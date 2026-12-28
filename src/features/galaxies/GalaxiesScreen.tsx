@@ -6,7 +6,8 @@ import {
   SearchField,
   Tabs,
 } from '@heroui/react';
-import { useEffect, useMemo, useState } from 'react';
+import { filterLibrary, groupLibrary, type LibraryOrder } from './libraryIndex';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { ContextSelectionToolbar } from '../../components/ui/ContextSelectionToolbar';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -59,6 +60,7 @@ const galaxySectionKeys = galaxySections.map(({ id }) => id);
 export function GalaxiesScreen({
   items,
   onSave,
+  onStartChat,
   onImport,
   onDelete,
   onListRevisions,
@@ -66,6 +68,7 @@ export function GalaxiesScreen({
   onListFeedback,
 }: {
   items: GalaxyItem[];
+  onStartChat: (characterId: string) => void;
   onSave: (item: GalaxyItemInput) => Promise<void>;
   onImport: (items: GalaxyItemInput[]) => Promise<number>;
   onDelete: (id: string) => Promise<void>;
@@ -76,7 +79,7 @@ export function GalaxiesScreen({
   ) => Promise<GalaxyItem | undefined>;
   onListFeedback: (entityId: string) => Promise<VariantFeedback[]>;
 }) {
-  const { t } = useTranslation(['galaxies', 'common']);
+  const { t, i18n } = useTranslation(['galaxies', 'common']);
   const [section, setSection] = useState<GalaxyKind>('persona');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<GalaxyItem | null>(null);
@@ -101,39 +104,15 @@ export function GalaxiesScreen({
     onSelectionChange: setSection,
   });
 
-  const byKind = useMemo(
-    () =>
-      Object.fromEntries(
-        galaxySections.map(({ id }) => [
-          id,
-          items.filter((item) => item.kind === id),
-        ]),
-      ) as Record<GalaxyKind, GalaxyItem[]>,
-    [items],
-  );
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const [order, setOrder] = useState<LibraryOrder>('recent');
+  const byKind = useMemo(() => groupLibrary(items), [items]);
+  const normalizedQuery = useDeferredValue(query.trim());
   const visibleByKind = useMemo(
-    () =>
-      Object.fromEntries(
-        galaxySections.map(({ id }) => [
-          id,
-          byKind[id].filter((item) =>
-            `${item.name} ${item.description}`
-              .toLocaleLowerCase()
-              .includes(normalizedQuery),
-          ),
-        ]),
-      ) as Record<GalaxyKind, GalaxyItem[]>,
-    [byKind, normalizedQuery],
+    () => filterLibrary(items, normalizedQuery, order, i18n.language),
+    [items, normalizedQuery, order, i18n.language],
   );
-  const styles = useMemo(
-    () => items.filter((item) => item.kind === 'style'),
-    [items],
-  );
-  const promptSets = useMemo(
-    () => items.filter((item) => item.kind === 'prompt-set'),
-    [items],
-  );
+  const styles = byKind.style;
+  const promptSets = byKind['prompt-set'];
   const includeExportDependencies = (ids: string[]) => {
     const selected = new Set(ids);
     for (const item of items) {
@@ -148,7 +127,8 @@ export function GalaxiesScreen({
 
   const exportItems = async () => {
     if (exporting || exportIds.length === 0) return;
-    const selectedItems = items.filter((item) => exportIds.includes(item.id));
+    const requested = new Set(exportIds);
+    const selectedItems = items.filter((item) => requested.has(item.id));
     setExporting(true);
     try {
       const exported = await exportJsonFile(
@@ -374,25 +354,62 @@ export function GalaxiesScreen({
           }
         />
 
-        <SearchField
-          fullWidth
-          variant="secondary"
-          value={query}
-          onChange={setQuery}
-          className="mb-3 sm:mb-4"
-        >
-          <SearchField.Group>
-            <SearchField.SearchIcon />
-            <SearchField.Input
-              autoComplete="off"
-              placeholder={t('galaxiesScreen.search')}
-              aria-label={t('galaxiesScreen.search')}
-            />
-            <SearchField.ClearButton
-              aria-label={t('galaxiesScreen.clearSearch')}
-            />
-          </SearchField.Group>
-        </SearchField>
+        <div className="flex min-w-0 items-center gap-2">
+          <SearchField
+            fullWidth
+            variant="secondary"
+            value={query}
+            onChange={setQuery}
+            className="min-w-0 flex-1"
+          >
+            <SearchField.Group>
+              <SearchField.SearchIcon />
+              <SearchField.Input
+                autoComplete="off"
+                placeholder={t('galaxiesScreen.search')}
+                aria-label={t('galaxiesScreen.search')}
+              />
+              <SearchField.ClearButton
+                aria-label={t('galaxiesScreen.clearSearch')}
+              />
+            </SearchField.Group>
+          </SearchField>
+          <Dropdown>
+            <Button
+              variant="tertiary"
+              className="min-h-11 min-w-11 shrink-0 rounded-xl px-3"
+              aria-label={t('sort.label') + ' · ' + t(`sort.${order}` as const)}
+            >
+              <Icon name="sort" className="size-4" />
+              <span className="hidden sm:inline">
+                {t(`sort.${order}` as const)}
+              </span>
+            </Button>
+            <Dropdown.Popover placement="bottom end">
+              <Dropdown.Menu
+                aria-label={t('sort.label')}
+                onAction={(key) => {
+                  if (key === 'name' || key === 'recent' || key === 'oldest')
+                    setOrder(key);
+                }}
+              >
+                {(['recent', 'oldest', 'name'] as const).map((key) => (
+                  <Dropdown.Item
+                    key={key}
+                    id={key}
+                    textValue={t(`sort.${key}` as const)}
+                    className="min-h-11"
+                  >
+                    <Label>{t(`sort.${key}` as const)}</Label>
+                    {order === key ? (
+                      <Icon name="check" className="size-4" />
+                    ) : null}
+                  </Dropdown.Item>
+                ))}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
+        </div>
 
         <ContextSelectionToolbar
           count={selection.selectedIds.size}
@@ -404,7 +421,7 @@ export function GalaxiesScreen({
           selectAllLabel={t('selection.selectAll')}
           onClear={selection.clear}
           onSelectAll={selection.selectAll}
-          className="mb-3 sm:mb-4"
+          className="min-w-0"
           actions={[
             {
               key: 'export',
@@ -446,22 +463,25 @@ export function GalaxiesScreen({
           />
 
           {galaxySections.map((entry) => {
-            const sectionItems = visibleByKind[entry.id];
+            const sectionItems =
+              section === entry.id ? visibleByKind[entry.id] : [];
             return (
               <Tabs.Panel key={entry.id} id={entry.id} className="pt-5 sm:pt-6">
-                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <h2 className="section-title">{t(entry.labelKey)}</h2>
-                    <p className="section-description max-w-3xl">
-                      {t(galaxyKindDescriptionKeys[entry.id])}
-                    </p>
+                {sectionItems.length > 0 ? (
+                  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                      <h2 className="section-title">{t(entry.labelKey)}</h2>
+                      <p className="section-description max-w-3xl">
+                        {t(galaxyKindDescriptionKeys[entry.id])}
+                      </p>
+                    </div>
+                    <span className="text-xs text-muted">
+                      {t('count.libraryObject', {
+                        count: sectionItems.length,
+                      })}
+                    </span>
                   </div>
-                  <span className="text-xs text-muted">
-                    {t('count.libraryObject', {
-                      count: sectionItems.length,
-                    })}
-                  </span>
-                </div>
+                ) : null}
 
                 {sectionItems.length > 0 ? (
                   <div className="flex flex-col gap-3">
@@ -477,6 +497,7 @@ export function GalaxiesScreen({
                           selected={selection.selectedIds.has(item.id)}
                           onToggleSelection={() => selection.toggle(item.id)}
                           onStartSelection={() => selection.start(item.id)}
+                          onStartChat={() => onStartChat(item.id)}
                           onEdit={() => openEdit(item)}
                           onDuplicate={() => duplicate(item)}
                           onDelete={() => setDeleteTarget(item)}

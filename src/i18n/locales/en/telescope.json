@@ -163,5 +163,11 @@
   "advanced.embeddingHint": "The separate embedding model reuses this connection’s protected keys and authentication. Empty URL uses this provider; override protocol for another endpoint. Embedding JSON is separate from generation JSON. Changing vector settings invalidates the semantic index.",
   "advanced.omitSamplingDescription": "Let the selected model use its own temperature and top-p defaults.",
   "advanced.noAuthDescription": "For a trusted local server or gateway that does not require an API key.",
-  "advanced.streamUsageDescription": "Ask for token usage in streaming responses when supported by the server."
+  "advanced.streamUsageDescription": "Ask for token usage in streaming responses when supported by the server.",
+  "filter.search": "Search by name or model",
+  "filter.all": "All",
+  "filter.label": "Connection status",
+  "filter.reset": "Reset filters",
+  "filter.clear": "Clear search",
+  "filter.empty": "No matching connections"
 }

@@ -1,3 +1,4 @@
+import { ActivityCalendar } from './ActivityCalendar';
 import { AppPanel } from '../../../components/ui/AppPanel';
 import { MetricGrid } from '../../../components/ui/MetricGrid';
 import { formatNumber, i18next } from '../../../i18n';
@@ -108,6 +109,7 @@ export function ProfileOverview({
         ]}
       />
 
+      <ActivityCalendar usage={usage} />
       <div className="grid gap-4 md:grid-cols-2">
         <AppPanel className="p-4 sm:p-5">
           <h2 className="section-title">

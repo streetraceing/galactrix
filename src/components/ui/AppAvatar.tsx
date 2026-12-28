@@ -7,7 +7,7 @@ function initials(name: string) {
   if (parts.length === 0) return '';
   return parts
     .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase('ru-RU'))
+    .map((part) => Array.from(part)[0]?.toLocaleUpperCase('ru-RU'))
     .join('');
 }
 
@@ -23,6 +23,9 @@ function AppAvatarComponent({
   square?: boolean;
 }) {
   const fallback = initials(name);
+  let tone = 0;
+  for (const letter of name.slice(0, 24))
+    tone = (tone * 31 + letter.charCodeAt(0)) % 6;
   const shapeClass = square ? 'rounded-xl' : 'rounded-full';
 
   return (
@@ -40,7 +43,8 @@ function AppAvatarComponent({
         />
       ) : null}
       <Avatar.Fallback
-        className={`${shapeClass} border-none bg-default font-medium text-muted`}
+        data-tone={tone}
+        className={`avatar-initials ${shapeClass} border-none font-semibold`}
       >
         {fallback || <Icon name="user" className="size-1/2" />}
       </Avatar.Fallback>

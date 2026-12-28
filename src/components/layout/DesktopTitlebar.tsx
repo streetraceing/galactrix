@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { navigationItems } from '../../app/navigation';
 import { isMobilePlatform } from '../../lib/platform';
+import { requestProviderQuickCreate } from '../../lib/providerQuickCreate';
 import { requestChatQuickCreate } from '../../lib/chatQuickCreate';
 import { requestGalaxyQuickCreate } from '../../lib/galaxyQuickCreate';
 import type { Chat, GalaxyKind, TabId } from '../../types';
@@ -115,11 +116,8 @@ export function DesktopTitlebar({
         icon: 'telescope',
         shortcut: 'Ctrl+Shift+P',
         run: () => {
+          requestProviderQuickCreate();
           onNavigate('telescope');
-          window.setTimeout(
-            () => window.dispatchEvent(new Event('galactrix:new-provider')),
-            0,
-          );
         },
       },
       {
@@ -137,7 +135,7 @@ export function DesktopTitlebar({
         run: () => void appWindow.minimize(),
       },
     ];
-  }, [activeTab, appWindow, onNavigate, onToggleSidebar]);
+  }, [activeTab, appWindow, onNavigate, onToggleSidebar, t]);
 
   useEffect(() => {
     if (isMobile) return;

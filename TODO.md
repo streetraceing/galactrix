@@ -24,6 +24,12 @@ This file is the canonical backlog for product improvements. The planning baseli
 
 ## Completed
 
+- [x] ~~**TODO-029 - Preview the interface before changing palettes.** Show all color variants in the active light or dark mode and keep quick successive settings changes in order.~~ - Implemented in v1.12.0
+- [x] ~~**TODO-030 - Add offline story tools to the composer.** Pin and shuffle scene details, roll dice with modifiers and insert a chosen result into the current draft.~~ - Implemented in v1.12.0
+- [x] ~~**TODO-031 - Navigate conversations by day and feedback.** Jump to remembered messages, variants or liked replies, including rows outside the mounted message window.~~ - Implemented in v1.12.0
+- [x] ~~**TODO-032 - Find library items and connections faster.** Sort Galaxy items, start a chat from a character and filter connections by model, name and status.~~ - Implemented in v1.12.0
+- [x] ~~**TODO-033 - Explore recent activity by day.** Inspect the last four weeks of usage and consecutive active days for all providers or the selected one.~~ - Implemented in v1.12.0
+- [x] ~~**TODO-034 - Reduce work during startup and response streaming.** Defer secondary screens, reuse the conversation index for search and batch streamed text updates per animation frame.~~ - Implemented in v1.12.0
 - [x] ~~**TODO-019 - Add message-level translation.** Let users translate any received message into the interface language or a chosen target language via the message menu, showing the translation alongside the original with a clear "translated" badge and a copy action.~~ - Implemented in v1.10.0
 - [x] ~~**TODO-021 - Add quick prompt templates for common edits.** Offer built-in one-tap actions in the message menu (shorten, expand, fix grammar, translate) that regenerate or edit the selected message with a prompt template.~~ - Implemented in v1.10.0
 - [x] ~~**TODO-020 - Add chat statistics.** Show per-chat statistics (message counts by role, tokens, average response latency, most active days) in the chat settings or a dedicated panel, reusing the existing usage aggregation.~~ - Implemented in v1.10.0

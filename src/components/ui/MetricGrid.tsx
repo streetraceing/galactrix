@@ -9,7 +9,7 @@ export type Metric = {
 
 export function MetricGrid({ metrics }: { metrics: Metric[] }) {
   return (
-    <AppPanel className="grid grid-cols-2 overflow-hidden md:grid-cols-4">
+    <AppPanel className="grid grid-cols-2 shrink-0 overflow-hidden md:grid-cols-4">
       {metrics.map((metric, index) => (
         <div
           key={metric.label}

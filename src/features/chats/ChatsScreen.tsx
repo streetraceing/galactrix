@@ -4,7 +4,15 @@ import {
   generationRetryTarget,
 } from './generationFailures';
 import { Button } from '@heroui/react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Icon } from '../../components/Icon';
 import { ResizeHandle } from '../../components/ResizeHandle';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -28,7 +36,7 @@ import { activeChatById, groupMessagesByChat } from './chatMessages';
 import { generationForChat, withGenerationPlaceholder } from './generationJobs';
 import { ChatComposer } from './components/ChatComposer';
 import { ChatDialogs } from './components/ChatDialogs';
-import { ChatSetupModal } from './components/ChatSetupModal';
+
 import { ChatSidebar } from './components/ChatSidebar';
 import { BackupReminderBanner } from './components/BackupReminderBanner';
 import { ChatTagsModal } from './components/ChatTagsModal';
@@ -44,6 +52,11 @@ import type { ChatAction, ChatsScreenProps } from './types';
 import { draftKey } from './utils';
 import { useTranslation } from 'react-i18next';
 
+const ChatSetupModal = lazy(() =>
+  import('./components/ChatSetupModal').then((module) => ({
+    default: module.ChatSetupModal,
+  })),
+);
 const EMPTY_MESSAGES: Message[] = [];
 
 export function ChatsScreen({
@@ -187,9 +200,7 @@ export function ChatsScreen({
   const activeProvider = providers.find(
     (provider) => provider.id === activeChat?.providerId,
   );
-  const canvasProvider = providers.find(
-    (provider) => provider.id === canvasChat?.providerId,
-  );
+  const canvasProvider = activeProvider;
   const canvasCharacter = galaxyItems.find(
     (item) => item.kind === 'character' && item.id === canvasChat?.characterId,
   );
@@ -578,7 +589,7 @@ export function ChatsScreen({
         {!chatMaximized ? (
           <ChatSidebar
             chats={chats}
-            messages={messages}
+            messagesByChat={messagesByChat}
             galaxyItems={galaxyItems}
             providers={providers}
             activeChatId={activeChat?.id ?? ''}
@@ -843,27 +854,31 @@ export function ChatsScreen({
           )}
         </section>
 
-        <ChatSetupModal
-          isOpen={configTarget != null}
-          chat={configTarget === 'new' ? null : configTarget}
-          chats={chats}
-          galaxyItems={galaxyItems}
-          aiModules={aiModules}
-          providers={providers}
-          profileName={displayProfileName}
-          responseLanguage={responseLanguage}
-          messages={configMessages}
-          saving={working}
-          initialCharacterId={
-            configTarget === 'new' ? newChatCharacterId : undefined
-          }
-          onOpenChange={(open) => {
-            if (open) return;
-            setConfigTarget(null);
-            setNewChatCharacterId(undefined);
-          }}
-          onSubmit={(input) => void saveConfig(input)}
-        />
+        {configTarget != null ? (
+          <Suspense fallback={null}>
+            <ChatSetupModal
+              isOpen={configTarget != null}
+              chat={configTarget === 'new' ? null : configTarget}
+              chats={chats}
+              galaxyItems={galaxyItems}
+              aiModules={aiModules}
+              providers={providers}
+              profileName={displayProfileName}
+              responseLanguage={responseLanguage}
+              messages={configMessages}
+              saving={working}
+              initialCharacterId={
+                configTarget === 'new' ? newChatCharacterId : undefined
+              }
+              onOpenChange={(open) => {
+                if (open) return;
+                setConfigTarget(null);
+                setNewChatCharacterId(undefined);
+              }}
+              onSubmit={(input) => void saveConfig(input)}
+            />
+          </Suspense>
+        ) : null}
 
         <ChatStatsModal
           chat={statsTarget}

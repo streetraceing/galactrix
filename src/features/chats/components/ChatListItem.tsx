@@ -8,6 +8,7 @@ import { useRelativeTime } from '../../../i18n/useRelativeTime';
 import { galaxyItemAvatar } from '../../../lib/avatar';
 import type { Chat, GalaxyItem } from '../../../types';
 import type { ChatAction } from '../types';
+import { isChatUnread } from '../chatCollections';
 import { markdownToPreview } from '../utils';
 import { ChatActions } from './ChatActions';
 
@@ -40,9 +41,10 @@ function ChatListItemComponent({
   const normalizedTitle = chat.title.trim().toLocaleLowerCase();
   const normalizedCharacterName = characterName?.toLocaleLowerCase();
   const showCharacterLabel =
-    !characterName ||
-    !normalizedCharacterName ||
+    normalizedCharacterName &&
     !normalizedTitle.includes(normalizedCharacterName);
+  const unread = isChatUnread(chat);
+  const preview = markdownToPreview(matchPreview ?? chat.preview);
 
   return (
     <ChatActions
@@ -54,8 +56,9 @@ function ChatListItemComponent({
       }
     >
       <Surface
+        data-current={isActive || undefined}
         variant={isActive ? 'default' : 'transparent'}
-        className={`collection-item-enter group relative min-w-0 overflow-hidden rounded-xl transition-[color,background-color,box-shadow] duration-(--motion-fast) ease-(--motion-ease) before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:transition-colors before:duration-(--motion-fast) ${
+        className={`chat-row collection-item-enter group relative min-w-0 overflow-hidden rounded-xl transition-[color,background-color,box-shadow] duration-(--motion-fast) ease-(--motion-ease) before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:transition-colors before:duration-(--motion-fast) ${
           selected
             ? 'bg-accent/10 ring-1 ring-inset ring-accent/45 before:bg-accent'
             : isActive
@@ -81,34 +84,42 @@ function ChatListItemComponent({
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-2">
               <span className="flex min-w-0 flex-1 items-center gap-2">
+                {unread ? (
+                  <span className="size-2 shrink-0 rounded-full bg-accent">
+                    <span className="sr-only">
+                      {t('chatSidebar.collectionUnread')}
+                    </span>
+                  </span>
+                ) : null}
                 <strong className="min-w-0 truncate text-sm font-semibold">
                   {chat.title}
                 </strong>
-                {showCharacterLabel ? (
-                  <span className="min-w-0 truncate text-[0.7rem] text-muted">
-                    {characterName ?? t('chatListItem.noCharacterSelected')}
-                  </span>
-                ) : null}
               </span>
               {chat.pinned ? (
                 <Chip size="sm" variant="soft" className="bg-transparent">
                   <Icon name="pin" className="size-3" />
                 </Chip>
               ) : null}
+              <span className="shrink-0 text-[0.7rem] text-muted">
+                {relativeUpdatedAt}
+              </span>
             </span>
             <span className="mt-1 flex min-w-0 items-center gap-2 text-xs text-muted">
               <span className="min-w-0 flex-1 truncate">
-                {markdownToPreview(matchPreview ?? chat.preview) ||
-                  t('chatListItem.noMessagesYet')}
+                {showCharacterLabel ? (
+                  <strong className="font-medium text-foreground">
+                    {characterName} ·{' '}
+                  </strong>
+                ) : null}
+                {preview || t('chatListItem.noMessagesYet')}
               </span>
-              <span className="shrink-0">{relativeUpdatedAt}</span>
             </span>
             {chat.tags.length > 0 ? (
               <span className="mt-1 flex flex-wrap items-center gap-1">
                 {chat.tags.slice(0, 2).map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-default/50 px-1.5 py-0.5 text-[0.65rem] leading-none text-muted"
+                    className="max-w-full truncate rounded-md bg-accent/10 px-1.5 py-1 text-[0.68rem] leading-none text-foreground"
                   >
                     {tag}
                   </span>

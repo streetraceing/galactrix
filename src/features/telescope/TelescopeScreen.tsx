@@ -1,5 +1,7 @@
-import { Button, Checkbox } from '@heroui/react';
+import { filterProviders, type ProviderFilter } from './providerFilter';
+import { Button, Checkbox, SearchField } from '@heroui/react';
 import { useEffect, useMemo, useState } from 'react';
+import { subscribeProviderQuickCreate } from '../../lib/providerQuickCreate';
 import { Icon } from '../../components/Icon';
 import { AppPanel } from '../../components/ui/AppPanel';
 import { toast } from '../../i18n/toast';
@@ -74,9 +76,15 @@ export function TelescopeScreen({
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<ProviderFilter>('all');
+  const visibleProviders = useMemo(
+    () => filterProviders(providers, query, status),
+    [providers, query, status],
+  );
   const providerIds = useMemo(
-    () => providers.map((provider) => provider.id),
-    [providers],
+    () => visibleProviders.map((provider) => provider.id),
+    [visibleProviders],
   );
   const selection = useContextSelection(providerIds);
   const editor = useProviderEditor({
@@ -86,18 +94,24 @@ export function TelescopeScreen({
     onReadSecrets: async (providerId) =>
       ((await onExportSecrets([providerId]))[providerId] ?? []).join('\n'),
   });
-  const connectedCount = providers.filter(
-    (provider) => provider.status === 'connected',
-  ).length;
+  const counts = useMemo(() => {
+    let connected = 0;
+    let models = 0;
+    let keys = 0;
+    for (const provider of providers) {
+      if (provider.status === 'connected') connected++;
+      if (provider.model) models++;
+      if (provider.hasSecret) keys++;
+    }
+    return { connected, models, keys };
+  }, [providers]);
 
   useEffect(() => {
     const openProviderEditor = () => {
       selection.clear();
       editor.openCreate();
     };
-    window.addEventListener('galactrix:new-provider', openProviderEditor);
-    return () =>
-      window.removeEventListener('galactrix:new-provider', openProviderEditor);
+    return subscribeProviderQuickCreate(openProviderEditor);
   }, [editor, selection.clear]);
 
   const checkOne = async (id: string) => {
@@ -268,8 +282,9 @@ export function TelescopeScreen({
 
   const exportConnections = async () => {
     if (transferring || exportIds.length === 0) return;
+    const requested = new Set(exportIds);
     const selectedProviders = providers.filter((provider) =>
-      exportIds.includes(provider.id),
+      requested.has(provider.id),
     );
     setTransferring(true);
     try {
@@ -377,18 +392,18 @@ export function TelescopeScreen({
 
         <MetricGrid
           metrics={[
-            { label: t('telescopeScreen.available'), value: connectedCount },
+            { label: t('telescopeScreen.available'), value: counts.connected },
             {
               label: t('telescopeScreen.connections'),
               value: providers.length,
             },
             {
               label: t('telescopeScreen.configuredModels'),
-              value: providers.filter((provider) => provider.model).length,
+              value: counts.models,
             },
             {
               label: t('telescopeScreen.savedKeys'),
-              value: providers.filter((provider) => provider.hasSecret).length,
+              value: counts.keys,
             },
           ]}
         />
@@ -414,9 +429,52 @@ export function TelescopeScreen({
             }
           />
 
+          {providers.length > 0 ? (
+            <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:items-center">
+              <SearchField
+                fullWidth
+                variant="secondary"
+                value={query}
+                onChange={setQuery}
+                className="min-w-0 lg:flex-1"
+              >
+                <SearchField.Group>
+                  <SearchField.SearchIcon />
+                  <SearchField.Input
+                    autoComplete="off"
+                    placeholder={t('filter.search')}
+                    aria-label={t('filter.search')}
+                  />
+                  <SearchField.ClearButton aria-label={t('filter.clear')} />
+                </SearchField.Group>
+              </SearchField>
+              <div
+                role="group"
+                aria-label={t('filter.label')}
+                className="flex flex-wrap gap-1"
+              >
+                {(['all', 'connected', 'error', 'disabled'] as const).map(
+                  (key) => (
+                    <Button
+                      key={key}
+                      size="sm"
+                      className="min-h-10 h-auto whitespace-normal wrap-anywhere rounded-xl px-2.5 text-xs"
+                      variant={status === key ? 'secondary' : 'ghost'}
+                      aria-pressed={status === key}
+                      onPress={() => setStatus(key)}
+                    >
+                      {key === 'all'
+                        ? t('filter.all')
+                        : t(`status.${key}` as const)}
+                    </Button>
+                  ),
+                )}
+              </div>
+            </div>
+          ) : null}
           <ContextSelectionToolbar
             count={selection.selectedIds.size}
-            total={providers.length}
+            total={visibleProviders.length}
             selectedLabel={t('selection.selectedCount', {
               count: selection.selectedIds.size,
             })}
@@ -451,9 +509,9 @@ export function TelescopeScreen({
             ]}
           />
 
-          {providers.length > 0 ? (
+          {visibleProviders.length > 0 ? (
             <div className="flex flex-col gap-3">
-              {providers.map((provider) => (
+              {visibleProviders.map((provider) => (
                 <ProviderCard
                   key={provider.id}
                   provider={provider}
@@ -470,6 +528,20 @@ export function TelescopeScreen({
                   onDelete={() => setDeleteTarget(provider)}
                 />
               ))}
+            </div>
+          ) : providers.length > 0 ? (
+            <div role="status" className="space-y-3 py-6 text-center">
+              <p className="text-sm text-muted">{t('filter.empty')}</p>
+              <Button
+                variant="secondary"
+                className="min-h-11 w-full sm:w-auto"
+                onPress={() => {
+                  setStatus('all');
+                  setQuery('');
+                }}
+              >
+                {t('filter.reset')}
+              </Button>
             </div>
           ) : (
             <EmptyState

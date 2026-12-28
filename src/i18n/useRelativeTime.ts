@@ -9,17 +9,27 @@ function emitClockChange() {
   for (const listener of listeners) listener();
 }
 
+function syncVisibility() {
+  if (document.hidden) {
+    if (intervalId !== null) window.clearInterval(intervalId);
+    intervalId = null;
+    return;
+  }
+  intervalId ??= window.setInterval(emitClockChange, UPDATE_INTERVAL_MS);
+  emitClockChange();
+}
+
 function startClock() {
-  if (intervalId !== null || typeof window === 'undefined') return;
-  intervalId = window.setInterval(emitClockChange, UPDATE_INTERVAL_MS);
-  document.addEventListener('visibilitychange', emitClockChange);
+  if (listeners.size !== 1 || typeof window === 'undefined') return;
+  document.addEventListener('visibilitychange', syncVisibility);
+  syncVisibility();
 }
 
 function stopClock() {
-  if (intervalId === null || typeof window === 'undefined') return;
-  window.clearInterval(intervalId);
+  if (typeof window === 'undefined') return;
+  if (intervalId !== null) window.clearInterval(intervalId);
   intervalId = null;
-  document.removeEventListener('visibilitychange', emitClockChange);
+  document.removeEventListener('visibilitychange', syncVisibility);
 }
 
 function subscribe(listener: () => void) {
@@ -36,11 +46,10 @@ function getClockSnapshot() {
 }
 
 export function useRelativeTime(timestampSeconds: number) {
-  const clockTick = useSyncExternalStore(
-    subscribe,
-    getClockSnapshot,
-    getClockSnapshot,
-  );
-  const nowSeconds = Math.floor((clockTick * UPDATE_INTERVAL_MS) / 1_000);
-  return formatRelativeTime(timestampSeconds, nowSeconds);
+  const readLabel = () =>
+    formatRelativeTime(
+      timestampSeconds,
+      Math.floor((getClockSnapshot() * UPDATE_INTERVAL_MS) / 1_000),
+    );
+  return useSyncExternalStore(subscribe, readLabel, readLabel);
 }

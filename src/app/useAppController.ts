@@ -89,6 +89,8 @@ import {
   readChatNavigationState,
   saveChatNavigationState,
 } from '../app/chatNavigationState';
+import { createStreamFrame } from '../features/chats/streamFrame';
+import { createSettingsWriter } from './settingsWriter';
 import { createEmptySnapshot } from '../app/appState';
 import { useApplicationPreferences } from '../app/useApplicationPreferences';
 import {
@@ -197,7 +199,7 @@ export function useAppController() {
   const activeChatIdRef = useRef(activeChatId);
   const isChatOpenRef = useRef(isChatOpen);
 
-  useApplicationPreferences(snapshot.settings);
+  useApplicationPreferences(snapshot.settings, !loading && !fatalError);
 
   const rememberTabNavigation = useMobileTabHistory(activeTab, setActiveTab);
 
@@ -553,21 +555,22 @@ export function useAppController() {
     setSnapshot((current) => ({ ...current, settings }));
   }, []);
 
+  const [writeSettings] = useState(() => createSettingsWriter(updateSettings));
   const saveSettings = useCallback(
     async (settings: AppSettings) => {
       const previous = snapshot.settings;
       previewSettings(settings);
-      try {
-        const saved = await updateSettings(settings);
-        previewSettings(saved);
-        return true;
-      } catch (error) {
-        previewSettings(previous);
-        setNotice(errorMessage(error));
-        return false;
-      }
+      const result = await writeSettings(settings, previous);
+      // A newer preview, restore or reload can supersede this request.
+      setSnapshot((current) =>
+        current.settings === settings
+          ? { ...current, settings: result.settings }
+          : current,
+      );
+      if (!result.ok) setNotice(errorMessage(result.error));
+      return result.ok;
     },
-    [previewSettings, snapshot.settings],
+    [previewSettings, snapshot.settings, writeSettings],
   );
 
   const createNewChat = useCallback(
@@ -757,6 +760,9 @@ export function useAppController() {
           },
         ],
       }));
+      const frame = createStreamFrame((id, text) =>
+        applyStreamedText(chatId, id, text),
+      );
       let acceptingDeltas = true;
       try {
         let streamed = '';
@@ -771,15 +777,17 @@ export function useAppController() {
             if (!acceptingDeltas || delta.messageId !== assistantMessageId)
               return;
             streamed += delta.delta;
-            applyStreamedText(chatId, assistantMessageId, streamed);
+            frame.enqueue(assistantMessageId, streamed);
           },
           Boolean(retry),
         );
+        frame.finish();
         acceptingDeltas = false;
         await refreshChat(chatId);
         await refreshUsage().catch(() => undefined);
         haptic();
       } catch (error) {
+        frame.finish();
         acceptingDeltas = false;
         const recovered = await refreshChat(chatId).catch(() => undefined);
         if (!recovered) {
@@ -1038,6 +1046,9 @@ export function useAppController() {
       const originalMessage = snapshot.messages.find(
         (item) => item.id === messageId,
       );
+      const frame = createStreamFrame((id, text) =>
+        applyStreamedText(chatId, id, text),
+      );
       let acceptingDeltas = true;
       try {
         await command(
@@ -1049,15 +1060,17 @@ export function useAppController() {
             const text =
               (streamedByMessage.get(delta.messageId) ?? '') + delta.delta;
             streamedByMessage.set(delta.messageId, text);
-            applyStreamedText(chatId, delta.messageId, text);
+            frame.enqueue(delta.messageId, text);
           },
           customInstruction,
         );
+        frame.finish();
         acceptingDeltas = false;
         if (chatId) await refreshChat(chatId);
         await refreshUsage().catch(() => undefined);
         haptic();
       } catch (error) {
+        frame.finish();
         acceptingDeltas = false;
         const recovered = await refreshChat(chatId).catch(() => undefined);
         if (!recovered) {

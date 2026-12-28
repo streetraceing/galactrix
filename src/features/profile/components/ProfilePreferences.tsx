@@ -26,6 +26,13 @@ export function ProfilePreferences({
 
   return (
     <div className="mobile-settings-stack w-full min-w-0 max-w-full space-y-5 overflow-x-hidden sm:space-y-6">
+      <ThemeSettings
+        mode={settings.themeMode}
+        variant={settings.themeVariant}
+        onModeChange={(value) => patch('themeMode', value)}
+        onVariantChange={(value) => patch('themeVariant', value)}
+      />
+
       <div className="grid w-full min-w-0 grid-cols-1 gap-4 md:grid-cols-2">
         <SettingsCard
           icon="settings"
@@ -58,13 +65,6 @@ export function ProfilePreferences({
 
         <ChatPreferences settings={settings} onChange={patch} />
       </div>
-
-      <ThemeSettings
-        mode={settings.themeMode}
-        variant={settings.themeVariant}
-        onModeChange={(value) => patch('themeMode', value)}
-        onVariantChange={(value) => patch('themeVariant', value)}
-      />
 
       <LanguageSettings
         value={settings.language}

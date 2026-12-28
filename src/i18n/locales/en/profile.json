@@ -170,5 +170,9 @@
   "usageTimeline.showPreviousPeriod": "Show previous period",
   "usageTimeline.statisticsWillAppearAfterTheFirstModelRequest": "Statistics will appear after the first model request.",
   "usageTimeline.today": "Today",
-  "usageTimeline.tokens": "Tokens"
+  "usageTimeline.tokens": "Tokens",
+  "activity.title": "Activity calendar",
+  "activity.summary": "Active on {{active}} of {{total}} days. Longest run of active days - {{longest}}.",
+  "activity.hint": "Brighter days have more requests. Select a date to see usage in UTC.",
+  "activity.detail": "{{date}} · requests {{requests}} · tokens {{tokens}}"
 }

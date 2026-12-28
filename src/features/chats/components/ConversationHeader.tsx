@@ -295,7 +295,11 @@ function ConversationHeaderComponent({
           </Chip>
         ) : null}
       </div>
-      <p className="mt-0.5 truncate text-xs text-muted">{contextSummary}</p>
+      <p className="mt-0.5 truncate text-xs text-muted">
+        {isMobile && !contextNames.length
+          ? t('count.message', { count: chat.messageCount })
+          : contextSummary}
+      </p>
     </div>
   );
 
@@ -303,7 +307,7 @@ function ConversationHeaderComponent({
     <>
       <header className="conversation-header relative z-20">
         <div
-          className={`mx-auto flex min-h-10 min-w-0 items-center gap-2 ${
+          className={`mx-auto flex min-h-10 min-w-0 items-center gap-1 sm:gap-2 ${
             maximized ? 'max-w-5xl' : 'max-w-none'
           }`}
         >
@@ -322,7 +326,7 @@ function ConversationHeaderComponent({
           <AppAvatar
             src={galaxyItemAvatar(character)}
             name={character?.name ?? chat.title}
-            className={`size-9 ${failureNotice ? 'max-[399px]:hidden' : 'max-[319px]:hidden'}`}
+            className={`size-9 ${failureNotice ? 'max-[459px]:hidden' : 'max-[399px]:hidden'}`}
             square
           />
 

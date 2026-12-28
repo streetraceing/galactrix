@@ -64,3 +64,22 @@ export function usageSummary(
     peak,
   };
 }
+
+// usage_history returns contiguous UTC day buckets in chronological order.
+export function recentActivity(usage: readonly UsagePoint[]) {
+  const days = usage.slice(-28);
+  let longest = 0;
+  let run = 0;
+  let peak = 0;
+  let active = 0;
+  for (const point of days) {
+    if (point.requests === 0) {
+      run = 0;
+      continue;
+    }
+    active++;
+    longest = Math.max(longest, ++run);
+    peak = Math.max(peak, point.requests);
+  }
+  return { days, longest, peak, active };
+}

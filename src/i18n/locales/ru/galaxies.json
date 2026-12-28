@@ -227,5 +227,10 @@
   "worldbookEditor.entryKeywordsLabel": "Ключевые слова записи {{value1}}",
   "worldbookEditor.entryName": "Название записи",
   "worldbookEditor.entryNameLabel": "Название записи {{value1}}",
-  "worldbookEditor.worldbookEntries": "Записи ворлдбука"
+  "worldbookEditor.worldbookEntries": "Записи ворлдбука",
+  "sort.label": "Порядок объектов",
+  "sort.recent": "Сначала новые",
+  "sort.oldest": "Сначала старые",
+  "sort.name": "По названию",
+  "galaxyCard.startChat": "Начать чат"
 }

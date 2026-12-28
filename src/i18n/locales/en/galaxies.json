@@ -207,5 +207,10 @@
   "worldbookEditor.entryKeywordsLabel": "Keywords for entry {{value1}}",
   "worldbookEditor.entryName": "Entry name",
   "worldbookEditor.entryNameLabel": "Entry {{value1}} name",
-  "worldbookEditor.worldbookEntries": "Worldbook entries"
+  "worldbookEditor.worldbookEntries": "Worldbook entries",
+  "sort.label": "Sort library",
+  "sort.recent": "Newest first",
+  "sort.oldest": "Oldest first",
+  "sort.name": "By name",
+  "galaxyCard.startChat": "Start chat"
 }

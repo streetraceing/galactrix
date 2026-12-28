@@ -38,6 +38,7 @@ import {
   type ComposerInsertion,
 } from '../composerTools';
 import { draftKey } from '../utils';
+import { SceneModal, DiceModal } from './StoryToolsModal';
 import { SnippetPickerModal } from './SnippetPickerModal';
 import { insertSnippetText } from '../composerTools';
 
@@ -50,7 +51,9 @@ function persistDraft(chatId: string, value: string) {
   else removeStorageItem(draftKey(chatId));
 }
 
+type StoryTool = 'scene' | 'dice';
 type ComposerToolAction =
+  | StoryTool
   | 'roleplay'
   | 'bold'
   | 'quote'
@@ -94,6 +97,7 @@ function ChatComposerComponent({
   const { t } = useTranslation('chats');
   const isMobile = isMobilePlatform();
   const [draft, setDraft] = useState(() => readDraft(chatId, saveDrafts));
+  const [storyTool, setStoryTool] = useState<StoryTool | null>(null);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [snippetPickerOpen, setSnippetPickerOpen] = useState(false);
@@ -159,6 +163,10 @@ function ChatComposerComponent({
     (action: ComposerToolAction, target?: HTMLTextAreaElement | null) => {
       setMobileMenuOpen(false);
       switch (action) {
+        case 'scene':
+        case 'dice':
+          setStoryTool(action);
+          break;
         case 'roleplay':
           applyInsertion(insertRoleplayAction, target);
           break;
@@ -368,8 +376,10 @@ function ChatComposerComponent({
       await onSend(value);
       setFullscreenOpen(false);
       setMobileMenuOpen(false);
-      if (draftRef.current) persistDraft(chatId, draftRef.current);
-      else removeStorageItem(draftKey(chatId));
+      if (saveDrafts) {
+        if (draftRef.current) persistDraft(chatId, draftRef.current);
+        else removeStorageItem(draftKey(chatId));
+      }
     } catch (error) {
       if (!backendErrorHasVariable(error, 'messagePersisted', 'true')) {
         setDraft((current) => {
@@ -401,7 +411,12 @@ function ChatComposerComponent({
     void submit();
   };
 
-  const desktopToolsButton = !isMobile ? (
+  const StoryToolModal = storyTool === 'scene' ? SceneModal : DiceModal;
+  const storyActions = [
+    { id: 'scene', icon: 'planet', label: t('tools.scene') },
+    { id: 'dice', icon: 'regenerate', label: t('tools.dice') },
+  ] as const;
+  const desktopToolsButton = (
     <Dropdown>
       <Button
         isIconOnly
@@ -414,7 +429,7 @@ function ChatComposerComponent({
       </Button>
       <Dropdown.Popover
         placement="top end"
-        className="min-w-64 max-w-[min(20rem,calc(100vw-2rem))]"
+        className="max-h-[min(26rem,65dvh)] min-w-[min(16rem,90dvw)] max-w-[min(20rem,calc(100vw-2rem))] overflow-y-auto"
       >
         <Dropdown.Menu
           aria-label={t('chatComposer.toolsDescription')}
@@ -425,6 +440,18 @@ function ChatComposerComponent({
             )
           }
         >
+          {storyActions.map(({ id, icon, label }) => (
+            <Dropdown.Item
+              key={id}
+              id={id}
+              textValue={label}
+              isDisabled={!provider}
+              className="min-h-10"
+            >
+              <Icon name={icon} className="size-4 text-accent" />
+              <Label>{label}</Label>
+            </Dropdown.Item>
+          ))}
           <Dropdown.Item
             id="roleplay"
             textValue={t('chatComposer.insertRoleplayAction')}
@@ -475,7 +502,7 @@ function ChatComposerComponent({
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>
-  ) : null;
+  );
 
   const sendButton = isMobile ? (
     <ContextMenu
@@ -510,6 +537,12 @@ function ChatComposerComponent({
         className="w-[min(17rem,calc(100dvw-1rem))]"
       >
         <ContextMenuLabel>{t('chatComposer.tools')}</ContextMenuLabel>
+        {storyActions.map(({ id, icon, label }) => (
+          <ContextMenuItem key={id} onClick={() => runToolAction(id)}>
+            <Icon name={icon} className="size-4 text-accent" />
+            {label}
+          </ContextMenuItem>
+        ))}
         <ContextMenuItem
           onClick={() => runToolAction('roleplay', textAreaRef.current)}
         >
@@ -586,7 +619,7 @@ function ChatComposerComponent({
                 ref={textAreaRef}
                 fullWidth
                 variant="secondary"
-                rows={3}
+                rows={1}
                 value={draft}
                 onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
                   setDraftValue(event.target.value)
@@ -596,7 +629,7 @@ function ChatComposerComponent({
                 placeholder={t('chatComposer.placeholder')}
                 aria-label={t('chatComposer.label')}
                 disabled={!provider}
-                className="scrollbar-thin min-h-22 max-h-48 min-w-0 flex-1 resize-none overflow-y-auto transition-none ring-0"
+                className="scrollbar-thin min-h-12 max-h-48 min-w-0 flex-1 resize-none overflow-y-auto transition-none ring-0"
               />
 
               {desktopToolsButton}
@@ -619,7 +652,7 @@ function ChatComposerComponent({
               </div>
             </div>
             <div className="hidden flex-wrap items-center justify-between gap-2 px-2 pb-1 pt-2 text-[0.7rem] text-muted sm:flex">
-              <span>
+              <span className="min-w-0 wrap-anywhere">
                 {provider
                   ? `${provider.model} · max ${provider.maxTokens}`
                   : t('chatComposer.usesConnectionSettings')}
@@ -661,6 +694,18 @@ function ChatComposerComponent({
       >
         <div className="ui-modal-text-editor min-h-0 min-w-0 flex-1 gap-3">
           <div className="scrollbar-thin flex shrink-0 max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-separator bg-default/30 p-1.5 [&>button]:shrink-0">
+            {storyActions.map(({ id, icon, label }) => (
+              <TooltipIconButton
+                key={id}
+                label={label}
+                className="size-10 min-w-10 shrink-0"
+                variant="tertiary"
+                isDisabled={!provider}
+                onPress={() => runToolAction(id)}
+              >
+                <Icon name={icon} className="size-4 text-accent" />
+              </TooltipIconButton>
+            ))}
             <Button
               size="sm"
               variant="tertiary"
@@ -768,6 +813,20 @@ function ChatComposerComponent({
         </div>
       </UiModal>
 
+      {storyTool && (
+        <StoryToolModal
+          onClose={() => setStoryTool(null)}
+          onInsert={(text) => {
+            applyInsertion(
+              (value, start, end) => insertSnippetText(value, start, end, text),
+              fullscreenOpen
+                ? fullscreenTextAreaRef.current
+                : textAreaRef.current,
+            );
+            setStoryTool(null);
+          }}
+        />
+      )}
       <SnippetPickerModal
         isOpen={snippetPickerOpen}
         snippets={snippets}
